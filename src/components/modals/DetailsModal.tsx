@@ -5,10 +5,6 @@ import { Dialog, DialogContent, DialogDescription } from '@/components/ui/dialog
 import { FormColonLabel } from '@/components/ui/label';
 import { useViewerStore } from '@/store/useViewerStore';
 
-/**
- * Modeless Info Window (HIG pp. 145-147):
- * Displays static LEF/DEF metadata with selectable read-only values and colon-aligned layout.
- */
 export const DetailsModal: React.FC = () => {
   const {
     showLefDetailsModal,
@@ -32,7 +28,7 @@ export const DetailsModal: React.FC = () => {
         }
       }}
     >
-      <DialogContent windowTitle={title} modeless className="max-w-2xl max-h-[80vh]">
+      <DialogContent title={title} className="max-w-2xl max-h-[82vh]">
         <DialogDescription className="sr-only">
           Detailed metadata for the loaded LEF libraries or DEF design
         </DialogDescription>

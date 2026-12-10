@@ -97,10 +97,6 @@ export function useCommandRegistry(openFilePicker?: () => void) {
     showCommandPalette,
     canvasTheme,
     setCanvasTheme,
-    windowMaximized,
-    setWindowMaximized,
-    windowInactive,
-    setWindowInactive,
     showAllLayers,
     hideAllLayers,
     showPowerOnlyLayers,
@@ -253,13 +249,13 @@ export function useCommandRegistry(openFilePicker?: () => void) {
       {
         id: 'app.about',
         label: 'About LEF/DEF Viewer',
-        breadcrumb: 'LEF/DEF Viewer › About',
+        breadcrumb: 'Help › About LEF/DEF Viewer',
         run: () => setShowAboutModal(true),
       },
       {
         id: 'app.preferences',
         label: 'Preferences…',
-        breadcrumb: 'LEF/DEF Viewer › Preferences…',
+        breadcrumb: 'Settings › Preferences…',
         shortcut: '⌘,',
         run: () => setShowPreferencesModal(true),
       },
@@ -631,22 +627,9 @@ export function useCommandRegistry(openFilePicker?: () => void) {
         run: () => setShowDefDetailsModal(true),
       },
       {
-        id: 'window.zoom',
-        label: windowMaximized ? 'Restore Window Size' : 'Zoom Window',
-        breadcrumb: 'Window › Zoom Window',
-        run: () => setWindowMaximized(!windowMaximized),
-      },
-      {
-        id: 'window.inactivePreview',
-        label: 'Simulate Inactive Window Chrome',
-        breadcrumb: 'Window › Simulate Inactive Chrome',
-        checked: windowInactive,
-        run: () => setWindowInactive(!windowInactive),
-      },
-      {
         id: 'window.tab.files',
         label: 'Show Files Navigator',
-        breadcrumb: 'Window › Files Navigator',
+        breadcrumb: 'Navigation › Files Navigator',
         disabled: !hasContent,
         disabledReason: 'Load a layout first',
         run: () => {
@@ -657,7 +640,7 @@ export function useCommandRegistry(openFilePicker?: () => void) {
       {
         id: 'window.tab.explorer',
         label: 'Show Design Explorer',
-        breadcrumb: 'Window › Design Explorer',
+        breadcrumb: 'Navigation › Design Explorer',
         disabled: !hasContent,
         disabledReason: 'Load a layout first',
         run: () => {
@@ -668,7 +651,7 @@ export function useCommandRegistry(openFilePicker?: () => void) {
       {
         id: 'window.tab.drc',
         label: 'Show DRC Violations',
-        breadcrumb: 'Window › DRC Violations',
+        breadcrumb: 'Navigation › DRC Violations',
         disabled: !hasContent,
         disabledReason: 'Load a layout first',
         run: () => {
@@ -679,7 +662,7 @@ export function useCommandRegistry(openFilePicker?: () => void) {
       {
         id: 'window.tab.measure',
         label: 'Show Measurements',
-        breadcrumb: 'Window › Measurements',
+        breadcrumb: 'Navigation › Measurements',
         disabled: !hasContent,
         disabledReason: 'Load a layout first',
         run: () => {
@@ -748,13 +731,12 @@ export function useCommandRegistry(openFilePicker?: () => void) {
       setShowVoltageModal,
       setSnapOptions,
       setTool,
-      setWindowInactive,
-      setWindowMaximized,
       showAllLayers,
       showBlockages,
       showCellDetails,
       showComponentText,
       showComponents,
+      showDieArea,
       showFlightlines,
       showGCell,
       showMinimap,
@@ -770,8 +752,6 @@ export function useCommandRegistry(openFilePicker?: () => void) {
       showTracks,
       snapOptions.enabled,
       tool,
-      windowInactive,
-      windowMaximized,
     ],
   );
 

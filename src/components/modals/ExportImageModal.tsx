@@ -10,7 +10,7 @@ import {
 import { fitToBounds } from '@lefdef/renderer';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { DocumentSheet } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription } from '@/components/ui/dialog';
 import { FormColonLabel } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -24,11 +24,6 @@ import {
 import { useViewerStore } from '@/store/useViewerStore';
 import { downloadBlob, stripExtension } from '@/utils/download';
 
-/**
- * Document-Modal Sheet (HIG pp. 151-157, 179-181):
- * Emerges borderless beneath the unified toolbar, colon-aligned form with 8px gutter,
- * 20px sheet padding, 21px circular Help (?) bottom-left, Cancel + Aqua CTA bottom-right.
- */
 export const ExportImageModal: React.FC = () => {
   const {
     showExportImageModal,
@@ -41,7 +36,6 @@ export const ExportImageModal: React.FC = () => {
     canvasTheme,
     setToast,
     setAlertDialog,
-    sheetContainerRef,
   } = useViewerStore();
 
   const [scale, setScale] = useState<PngScale>(2);
@@ -109,104 +103,107 @@ export const ExportImageModal: React.FC = () => {
   };
 
   return (
-    <DocumentSheet
-      open={showExportImageModal}
-      onOpenChange={setShowExportImageModal}
-      container={sheetContainerRef.current}
-      testId="export-image-modal"
-      className="w-[440px]"
-    >
-      <div className="space-y-4">
-        <div className="text-[13px] font-bold text-[rgba(0,0,0,0.85)]">Export PNG Image</div>
+    <Dialog open={showExportImageModal} onOpenChange={setShowExportImageModal}>
+      <DialogContent
+        title="Export PNG Image"
+        data-testid="export-image-modal"
+        className="max-w-[440px]"
+      >
+        <DialogDescription className="sr-only">
+          Configure scale, viewport bounds, background, and scale bar options before downloading PNG
+        </DialogDescription>
 
-        {/* Colon-Aligned Form (HIG pp. 51-53, 177) */}
-        <div className="osx-form-grid">
-          <FormColonLabel>Resolution scale:</FormColonLabel>
-          <RadioGroup
-            value={String(scale)}
-            onValueChange={(v) => setScale(Number(v) as PngScale)}
-            aria-label="Resolution scale"
-          >
-            {([1, 2, 4] as PngScale[]).map((s) => (
-              <label key={s} className="inline-flex items-center gap-1.5 text-[13px] tabular-nums">
-                <RadioGroupItem value={String(s)} />
-                <span>{s}x</span>
+        <div className="p-[20px] space-y-4">
+          <div className="osx-form-grid">
+            <FormColonLabel>Resolution scale:</FormColonLabel>
+            <RadioGroup
+              value={String(scale)}
+              onValueChange={(v) => setScale(Number(v) as PngScale)}
+              aria-label="Resolution scale"
+            >
+              {([1, 2, 4] as PngScale[]).map((s) => (
+                <label
+                  key={s}
+                  className="inline-flex items-center gap-1.5 text-[13px] tabular-nums"
+                >
+                  <RadioGroupItem value={String(s)} />
+                  <span>{s}x</span>
+                </label>
+              ))}
+            </RadioGroup>
+
+            <FormColonLabel>Export region:</FormColonLabel>
+            <RadioGroup
+              value={scope}
+              onValueChange={(v) => setScope(v as PngScope)}
+              aria-label="Export region"
+            >
+              <label className="inline-flex items-center gap-1.5 text-[13px]">
+                <RadioGroupItem value="full" />
+                <span>Full bounds</span>
               </label>
-            ))}
-          </RadioGroup>
+              <label className="inline-flex items-center gap-1.5 text-[13px]">
+                <RadioGroupItem value="viewport" />
+                <span>Current view</span>
+              </label>
+            </RadioGroup>
 
-          <FormColonLabel>Export region:</FormColonLabel>
-          <RadioGroup
-            value={scope}
-            onValueChange={(v) => setScope(v as PngScope)}
-            aria-label="Export region"
-          >
+            <FormColonLabel>Background:</FormColonLabel>
+            <Select value={background} onValueChange={(v) => setBackground(v as PngBackground)}>
+              <SelectTrigger className="w-[185px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="dark">Dark Silicon (#10151E)</SelectItem>
+                <SelectItem value="light">Light Paper (#FFFFFF)</SelectItem>
+                <SelectItem value="transparent">Transparent</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <FormColonLabel>Options:</FormColonLabel>
             <label className="inline-flex items-center gap-1.5 text-[13px]">
-              <RadioGroupItem value="full" />
-              <span>Full bounds</span>
+              <Checkbox
+                checked={includeScaleBar}
+                onCheckedChange={(v) => setIncludeScaleBar(Boolean(v))}
+              />
+              <span>Include micron scale bar</span>
             </label>
-            <label className="inline-flex items-center gap-1.5 text-[13px]">
-              <RadioGroupItem value="viewport" />
-              <span>Current view</span>
-            </label>
-          </RadioGroup>
+          </div>
 
-          <FormColonLabel>Background:</FormColonLabel>
-          <Select value={background} onValueChange={(v) => setBackground(v as PngBackground)}>
-            <SelectTrigger className="w-[180px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="dark">Dark Silicon (#10151E)</SelectItem>
-              <SelectItem value="light">Light Paper (#FFFFFF)</SelectItem>
-              <SelectItem value="transparent">Transparent</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="pt-2 flex items-center justify-between">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="help" size="help" aria-label="Help for exporting PNG images">
+                  ?
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-64 text-[11px] leading-[15px]">
+                Higher scale factors render crisp HiDPI PNG screenshots directly from vector layout
+                geometry in your browser.
+              </PopoverContent>
+            </Popover>
 
-          <FormColonLabel>Options:</FormColonLabel>
-          <label className="inline-flex items-center gap-1.5 text-[13px]">
-            <Checkbox
-              checked={includeScaleBar}
-              onCheckedChange={(v) => setIncludeScaleBar(Boolean(v))}
-            />
-            <span>Include micron scale bar</span>
-          </label>
-        </div>
-
-        {/* Bottom Footer Row: ? Help left, Cancel + Aqua Action right (HIG pp. 156-157, 189) */}
-        <div className="pt-2 flex items-center justify-between">
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="help" size="help" aria-label="Help for exporting PNG images">
-                ?
+            <div className="flex items-center gap-[12px]">
+              <Button
+                variant="secondary"
+                size="regular"
+                onClick={() => setShowExportImageModal(false)}
+              >
+                Cancel
               </Button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-64 text-[11px] leading-[15px]">
-              Higher scale factors render crisp HiDPI PNG screenshots directly from vector layout
-              geometry in your browser.
-            </PopoverContent>
-          </Popover>
-
-          <div className="flex items-center gap-[12px]">
-            <Button
-              variant="secondary"
-              size="regular"
-              onClick={() => setShowExportImageModal(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="default"
-              size="regular"
-              data-testid="png-export-confirm-btn"
-              disabled={busy}
-              onClick={() => void handleExportPng()}
-            >
-              {busy ? 'Exporting…' : 'Export PNG'}
-            </Button>
+              <Button
+                variant="default"
+                size="regular"
+                data-testid="png-export-confirm-btn"
+                disabled={busy}
+                onClick={() => void handleExportPng()}
+              >
+                {busy ? 'Exporting…' : 'Export PNG'}
+              </Button>
+            </div>
           </div>
         </div>
-      </div>
-    </DocumentSheet>
+      </DialogContent>
+    </Dialog>
   );
 };

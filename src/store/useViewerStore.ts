@@ -272,10 +272,6 @@ export interface ViewerContextValue {
 
   canvasTheme: CanvasTheme;
   setCanvasTheme: (theme: CanvasTheme) => void;
-  windowMaximized: boolean;
-  setWindowMaximized: (v: boolean) => void;
-  windowInactive: boolean;
-  setWindowInactive: (v: boolean) => void;
   showPreferencesModal: boolean;
   setShowPreferencesModal: (v: boolean) => void;
   preferencesPane: PreferencesPane;
@@ -288,7 +284,6 @@ export interface ViewerContextValue {
   setShowCommandPalette: (v: boolean) => void;
   alertDialog: AlertDialogState | null;
   setAlertDialog: (alert: AlertDialogState | null) => void;
-  sheetContainerRef: React.MutableRefObject<HTMLDivElement | null>;
 
   scene: RenderScene;
   rendererRef: React.MutableRefObject<LayoutRenderer | null>;
@@ -382,8 +377,6 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [fitTrigger, setFitTrigger] = useState(0);
 
   const [canvasTheme, setCanvasTheme] = useState<CanvasTheme>('dark');
-  const [windowMaximized, setWindowMaximized] = useState(false);
-  const [windowInactive, setWindowInactive] = useState(false);
   const [showPreferencesModal, setShowPreferencesModal] = useState(false);
   const [preferencesPane, setPreferencesPane] = useState<PreferencesPane>('General');
   const [showAboutModal, setShowAboutModal] = useState(false);
@@ -392,7 +385,6 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
 
   const rendererRef = useRef<LayoutRenderer | null>(null);
-  const sheetContainerRef = useRef<HTMLDivElement | null>(null);
 
   const requestFitToView = useCallback(() => {
     setFitTrigger((n) => n + 1);
@@ -1114,10 +1106,6 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setToast,
     canvasTheme,
     setCanvasTheme,
-    windowMaximized,
-    setWindowMaximized,
-    windowInactive,
-    setWindowInactive,
     showPreferencesModal,
     setShowPreferencesModal,
     preferencesPane,
@@ -1130,7 +1118,6 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setShowCommandPalette,
     alertDialog,
     setAlertDialog,
-    sheetContainerRef,
     scene,
     rendererRef,
     fitTrigger,

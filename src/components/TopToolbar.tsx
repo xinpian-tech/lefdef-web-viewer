@@ -7,6 +7,7 @@ import {
   Download,
   FolderOpen,
   Grid3X3,
+  HelpCircle,
   Layers,
   Magnet,
   Maximize2,
@@ -17,12 +18,14 @@ import {
   Scan,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   SquareDashedMousePointer,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { AppIcon } from '@/components/icons/AppIcon';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -30,6 +33,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
@@ -44,10 +49,9 @@ export interface TopToolbarProps {
 }
 
 /**
- * OS X Yosemite Unified Titlebar + Toolbar (HIG pp. 16, 118-123, 137-142):
- * - Full-width top band strictly above both sidebars (never Big Sur full-height sidebar)
- * - In-window vibrancy blur over scrolled content when active; flattens when inactive
- * - Uses Table 36-1 NSTexturedRoundedBezelStyle controls and monochrome currentColor SVGs
+ * Full-bleed Web Application Header styled with Yosemite Table 36-1 controls,
+ * monochrome template glyphs, Helvetica Neue typography, and frosted translucency
+ * (without simulated OS traffic lights or desktop chrome).
  */
 export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
   const {
@@ -75,8 +79,12 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
     setShowGCell,
     showBlockages,
     setShowBlockages,
+    showDieArea,
+    setShowDieArea,
     showMinimap,
     setShowMinimap,
+    canvasTheme,
+    setCanvasTheme,
     selectedCells,
     drcViolations,
     drcRunning,
@@ -96,9 +104,9 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
     setLeftSidebarOpen,
     rightSidebarOpen,
     setRightSidebarOpen,
-    windowMaximized,
-    setWindowMaximized,
     setShowCommandPalette,
+    setShowPreferencesModal,
+    setShowShortcutsModal,
     setShowAboutModal,
   } = useViewerStore();
 
@@ -108,69 +116,52 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
 
   const hasContent = lefFiles.length > 0 || defFile !== null;
 
-  // Document title follows HIG pp. 125-126: lowercase "untitled" when no file loaded
-  const windowTitle =
+  const activeDesignLabel =
     mode === 'def' && defFile
-      ? `${defFile.data.designName || defFile.name}`
+      ? defFile.data.designName || defFile.name
       : lefFiles.length === 1
         ? lefFiles[0].name
         : lefFiles.length > 1
-          ? `${lefFiles[0].name} (+${lefFiles.length - 1})`
-          : 'untitled';
+          ? `${lefFiles.length} LEF libraries`
+          : null;
 
   return (
     <header
       data-testid="unified-toolbar"
-      className="osx-toolbar shrink-0 px-2.5 flex items-center justify-between gap-2 select-none z-30"
+      className="hig-topbar shrink-0 px-2.5 flex items-center justify-between gap-2 select-none z-30"
     >
-      {/* Left Cluster: Traffic Lights + Sidebar + File + Samples + Mode */}
+      {/* Left Cluster: Web Brand + Open + Samples + Mode Switcher */}
       <div className="flex items-center gap-1.5 min-w-0">
-        <div className="osx-traffic-lights mr-1" role="group" aria-label="Window controls">
-          <button
-            type="button"
-            className="osx-traffic-light osx-traffic-light--close"
-            aria-label="Close active layout"
-            onClick={() => {
-              if (defFile) closeDefFile();
-              else clearAllLefFiles();
-            }}
-          >
-            ×
-          </button>
-          <button
-            type="button"
-            className="osx-traffic-light osx-traffic-light--minimize"
-            aria-label="About LEF/DEF Viewer"
-            onClick={() => setShowAboutModal(true)}
-          >
-            –
-          </button>
-          <button
-            type="button"
-            className="osx-traffic-light osx-traffic-light--fullscreen"
-            aria-label={windowMaximized ? 'Restore window size' : 'Zoom window'}
-            onClick={() => setWindowMaximized(!windowMaximized)}
-          >
-            +
-          </button>
-        </div>
+        {hasContent && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="toolbar"
+                size="toolbar-icon"
+                data-active={leftSidebarOpen}
+                aria-pressed={leftSidebarOpen}
+                aria-label="Toggle Left Sidebar"
+                title="Toggle Left Sidebar"
+                onClick={() => setLeftSidebarOpen(!leftSidebarOpen)}
+              >
+                <PanelLeft className="w-3.5 h-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Show or hide the navigator sidebar (⌥⌘S)</TooltipContent>
+          </Tooltip>
+        )}
 
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="toolbar"
-              size="toolbar-icon"
-              data-active={leftSidebarOpen}
-              aria-pressed={leftSidebarOpen}
-              aria-label="Toggle Left Sidebar"
-              title="Toggle Left Sidebar"
-              onClick={() => setLeftSidebarOpen(!leftSidebarOpen)}
-            >
-              <PanelLeft className="w-3.5 h-3.5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Show or hide the navigator sidebar</TooltipContent>
-        </Tooltip>
+        <div className="flex items-center gap-2 pr-2 border-r border-black/12 min-w-0">
+          <AppIcon size={20} />
+          <span className="text-[13px] font-semibold tracking-[-0.01em] text-[rgba(0,0,0,0.88)] hidden sm:inline whitespace-nowrap">
+            LEF/DEF Viewer
+          </span>
+          {activeDesignLabel && (
+            <Badge variant="neutral" className="hidden xl:inline-flex font-mono max-w-[140px] truncate">
+              {activeDesignLabel}
+            </Badge>
+          )}
+        </div>
 
         <input
           ref={fileInputRef}
@@ -198,7 +189,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
               <span>Open…</span>
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Open LEF, DEF, technology, or DRC files</TooltipContent>
+          <TooltipContent>Open LEF, DEF, technology, or DRC files (⌘O)</TooltipContent>
         </Tooltip>
 
         <DropdownMenu>
@@ -220,16 +211,13 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="pl-3"
-              onClick={() => void loadLargeBenchmark(25000)}
-            >
+            <DropdownMenuItem className="pl-3" onClick={() => void loadLargeBenchmark(25000)}>
               25,000-Cell Stress Benchmark
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
 
-        {/* Window-frame Segmented Control: LEF / DEF Mode */}
+        {/* Segmented Control: LEF / DEF Mode */}
         <div
           className="inline-flex items-center rounded-[4px] border border-[rgba(0,0,0,0.18)] overflow-hidden shadow-[0_1px_0_rgba(255,255,255,0.5)]"
           role="group"
@@ -268,19 +256,8 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
         </div>
       </div>
 
-      {/* Center: Document Title with Proxy Icon + Canvas Tools */}
-      <div className="flex items-center gap-2 min-w-0">
-        <div className="hidden xl:flex items-center gap-1.5 mr-1 min-w-0 max-w-[180px]">
-          {hasContent && <AppIcon size={16} />}
-          <span
-            data-testid="window-title"
-            className="osx-titlebar__title text-[13px] font-normal text-[#4D4D4D] truncate"
-          >
-            {windowTitle}
-          </span>
-        </div>
-
-        {/* 4-Button Segmented Tool Switcher */}
+      {/* Center Cluster: Canvas Tools + Snap + Zoom + View */}
+      <div className="flex items-center gap-1.5 min-w-0">
         <div
           className="inline-flex items-center rounded-[4px] border border-[rgba(0,0,0,0.18)] overflow-hidden shadow-[0_1px_0_rgba(255,255,255,0.5)]"
           role="radiogroup"
@@ -397,8 +374,9 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
-            <DropdownMenuLabel>Display Options</DropdownMenuLabel>
+            <DropdownMenuLabel>Display Overlays</DropdownMenuLabel>
             {[
+              { label: 'Die Area Outline', checked: showDieArea, set: setShowDieArea },
               { label: 'Cell Pins and Obstructions', checked: showCellDetails, set: setShowCellDetails },
               { label: 'Component Names', checked: showComponentText, set: setShowComponentText },
               { label: 'Pin Labels', checked: showPinText, set: setShowPinText },
@@ -418,6 +396,19 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
               </DropdownMenuCheckboxItem>
             ))}
             <DropdownMenuSeparator />
+            <DropdownMenuLabel>Canvas Surface</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={canvasTheme}
+              onValueChange={(v) => setCanvasTheme(v as 'dark' | 'light')}
+            >
+              <DropdownMenuRadioItem value="dark" className="pl-6">
+                Dark Silicon
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="light" className="pl-6">
+                Light Paper
+              </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
             <DropdownMenuItem
               className="pl-3"
               disabled={lefFiles.length === 0}
@@ -432,11 +423,26 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
             >
               Show DEF Design Info
             </DropdownMenuItem>
+            {(lefFiles.length > 0 || defFile) && (
+              <>
+                <DropdownMenuSeparator />
+                {lefFiles.length > 0 && (
+                  <DropdownMenuItem className="pl-3 text-[#B91C1C]" onClick={clearAllLefFiles}>
+                    Close All LEF Libraries
+                  </DropdownMenuItem>
+                )}
+                {defFile && (
+                  <DropdownMenuItem className="pl-3 text-[#B91C1C]" onClick={closeDefFile}>
+                    Close DEF Design
+                  </DropdownMenuItem>
+                )}
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
 
-      {/* Right Cluster: Run DRC + Export Pop-Down + Command Search + Inspector */}
+      {/* Right Cluster: DRC + Export + Command Palette + Preferences + Help + Inspector */}
       <div className="flex items-center gap-1.5">
         <Tooltip>
           <TooltipTrigger asChild>
@@ -456,7 +462,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
               )}
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Check geometry against technology design rules</TooltipContent>
+          <TooltipContent>Check geometry against technology design rules (⇧⌘D)</TooltipContent>
         </Tooltip>
 
         <DropdownMenu>
@@ -481,11 +487,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
               <span>Export PNG Image…</span>
               <DropdownMenuShortcut>⇧⌘E</DropdownMenuShortcut>
             </DropdownMenuItem>
-            <DropdownMenuItem
-              className="pl-3"
-              data-testid="export-svg-item"
-              onClick={exportSvg}
-            >
+            <DropdownMenuItem className="pl-3" data-testid="export-svg-item" onClick={exportSvg}>
               Export Vector SVG
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -528,14 +530,16 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
           <TooltipTrigger asChild>
             <Button
               variant="toolbar"
-              size="toolbar-icon"
+              size="toolbar"
+              data-testid="toolbar-command-btn"
               aria-label="Search commands"
               onClick={() => setShowCommandPalette(true)}
             >
               <Search className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline text-[11px] opacity-65 tabular-nums">⌘K</span>
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Search menu commands and shortcuts (⌘K)</TooltipContent>
+          <TooltipContent>Open quick command search (⌘K)</TooltipContent>
         </Tooltip>
 
         <Tooltip>
@@ -543,17 +547,50 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
             <Button
               variant="toolbar"
               size="toolbar-icon"
-              data-active={rightSidebarOpen}
-              aria-pressed={rightSidebarOpen}
-              aria-label="Toggle Right Sidebar"
-              title="Toggle Right Sidebar"
-              onClick={() => setRightSidebarOpen(!rightSidebarOpen)}
+              data-testid="toolbar-preferences-btn"
+              aria-label="Preferences"
+              onClick={() => setShowPreferencesModal(true)}
             >
-              <PanelRight className="w-3.5 h-3.5" />
+              <SlidersHorizontal className="w-3.5 h-3.5" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Show or hide the layer inspector</TooltipContent>
+          <TooltipContent>Open display and snapping preferences (⌘,)</TooltipContent>
         </Tooltip>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="toolbar" size="toolbar-icon" aria-label="Help">
+              <HelpCircle className="w-3.5 h-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem className="pl-3" onClick={() => setShowShortcutsModal(true)}>
+              Keyboard Shortcuts
+            </DropdownMenuItem>
+            <DropdownMenuItem className="pl-3" onClick={() => setShowAboutModal(true)}>
+              About LEF/DEF Viewer
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {hasContent && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="toolbar"
+                size="toolbar-icon"
+                data-active={rightSidebarOpen}
+                aria-pressed={rightSidebarOpen}
+                aria-label="Toggle Right Sidebar"
+                title="Toggle Right Sidebar"
+                onClick={() => setRightSidebarOpen(!rightSidebarOpen)}
+              >
+                <PanelRight className="w-3.5 h-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Show or hide the layer inspector (⌥⌘I)</TooltipContent>
+          </Tooltip>
+        )}
       </div>
     </header>
   );

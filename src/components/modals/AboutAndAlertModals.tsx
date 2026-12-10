@@ -24,9 +24,9 @@ export const AboutAndAlertModals: React.FC = () => {
   } = useViewerStore();
 
   const shortcuts = [
-    { keys: '⌘K', label: 'Search menu commands' },
+    { keys: '⌘K', label: 'Search commands' },
     { keys: '⌘O', label: 'Open LEF, DEF, tech, or DRC files' },
-    { keys: '⌘,', label: 'Open Preferences window' },
+    { keys: '⌘,', label: 'Open Preferences' },
     { keys: '⇧⌘E', label: 'Export PNG image' },
     { keys: '⇧⌘D', label: 'Run Design Rule Check' },
     { keys: '⌥⌘S', label: 'Show or hide Navigator sidebar' },
@@ -34,14 +34,13 @@ export const AboutAndAlertModals: React.FC = () => {
     { keys: 'V / Z / M / A', label: 'Select, Box Zoom, Ruler, or Area tool' },
     { keys: 'S', label: 'Toggle geometry snapping' },
     { keys: 'F', label: 'Fit layout bounds to view' },
-    { keys: 'Esc', label: 'Cancel active ruler or dismiss sheet' },
+    { keys: 'Esc', label: 'Cancel active ruler or close dialog' },
   ];
 
   return (
     <>
-      {/* Standard Compact OS X About Box */}
       <Dialog open={showAboutModal} onOpenChange={setShowAboutModal}>
-        <DialogContent windowTitle="" modeless className="w-[310px]">
+        <DialogContent title="About LEF/DEF Viewer" className="max-w-[340px]">
           <DialogDescription className="sr-only">
             About LEF/DEF Viewer version and license information
           </DialogDescription>
@@ -51,7 +50,7 @@ export const AboutAndAlertModals: React.FC = () => {
             <div className="text-[11px] text-[rgba(0,0,0,0.55)] tabular-nums">Version 1.0.0</div>
             <p className="text-[11px] leading-[15px] text-[rgba(0,0,0,0.72)] mt-1">
               Client-side static LEF 5.8, DEF 5.8, technology layer, DRC inspection, and layout
-              export studio.
+              export application.
             </p>
             <div className="text-[10px] text-[rgba(0,0,0,0.45)] pt-2">
               MIT License · Modular @lefdef Engine
@@ -60,11 +59,10 @@ export const AboutAndAlertModals: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Keyboard Shortcuts Reference */}
       <Dialog open={showShortcutsModal} onOpenChange={setShowShortcutsModal}>
-        <DialogContent windowTitle="Keyboard Shortcuts" modeless className="w-[420px]">
+        <DialogContent title="Keyboard Shortcuts" className="max-w-[420px]">
           <DialogDescription className="sr-only">
-            Keyboard shortcuts in strict OS X modifier symbol order
+            Keyboard shortcuts reference
           </DialogDescription>
           <div className="p-[20px]">
             <div className="rounded-[4px] border border-[#C6C6C6] bg-white divide-y divide-[rgba(0,0,0,0.06)] text-[12px]">
@@ -81,7 +79,6 @@ export const AboutAndAlertModals: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Horizontal 420px [No title] Alert (HIG pp. 172-174) */}
       <AlertDialog
         open={alertDialog !== null}
         onOpenChange={(open) => {

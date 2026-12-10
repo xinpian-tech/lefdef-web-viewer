@@ -15,16 +15,15 @@ const AlertDialogOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <AlertDialogPrimitive.Overlay
     ref={ref}
-    className={cn('fixed inset-0 z-[100] bg-black/26', className)}
+    className={cn('fixed inset-0 z-[100] bg-black/28', className)}
     {...props}
   />
 ));
 AlertDialogOverlay.displayName = AlertDialogPrimitive.Overlay.displayName;
 
 /**
- * OS X Yosemite Horizontal [No title] Alert Dialog (HIG pp. 172-174):
- * ~420px wide, 22px empty gray top bar, 64x64 left icon, bold 13px headline,
- * mandatory 11px informative body, right-aligned horizontal action row.
+ * Horizontal Web Alert Dialog (420px wide, 64x64 left icon, bold 13px headline,
+ * mandatory 11px informative guidance, right-aligned horizontal action row).
  */
 const AlertDialogContent = React.forwardRef<
   React.ComponentRef<typeof AlertDialogPrimitive.Content>,
@@ -35,12 +34,11 @@ const AlertDialogContent = React.forwardRef<
     <AlertDialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed left-1/2 top-1/2 z-[105] w-[420px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 rounded-[6px] border border-black/20 bg-[#ECECEC] shadow-[var(--hig-shadow-window-active)] overflow-hidden outline-none',
+        'fixed left-1/2 top-1/2 z-[105] w-[420px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 rounded-[6px] border border-black/18 bg-[#F6F6F6] shadow-[var(--hig-shadow-window-active)] overflow-hidden outline-none pt-1',
         className,
       )}
       {...props}
     >
-      <div className="osx-alert-empty-bar" aria-hidden="true" />
       {children}
     </AlertDialogPrimitive.Content>
   </AlertDialogPortal>
@@ -53,7 +51,10 @@ const AlertDialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <AlertDialogPrimitive.Title
     ref={ref}
-    className={cn('text-[13px] font-bold leading-[18px] text-[rgba(0,0,0,0.85)] m-0 mb-1.5', className)}
+    className={cn(
+      'text-[13px] font-bold leading-[18px] text-[rgba(0,0,0,0.85)] m-0 mb-1.5',
+      className,
+    )}
     {...props}
   />
 ));

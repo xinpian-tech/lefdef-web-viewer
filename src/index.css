@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  /* OS X Yosemite (10.10, 2014) Typography (HIG pp. 13-14, 41) */
+  /* Yosemite-Inspired Design System Tokens (Typography, Label Hierarchy, Surfaces, Controls) */
   --hig-font-sans: "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --hig-font-mono: "Menlo", "Monaco", Consolas, monospace;
 
@@ -12,13 +12,13 @@
   --hig-text-mini: 10px;
   --hig-leading-mini: 12px;
 
-  /* 4 Semantic Label Tiers — Light Appearance (HIG pp. 40-41) */
+  /* 4 Semantic Label Tiers */
   --hig-label-primary: rgba(0, 0, 0, 0.85);
   --hig-label-secondary: rgba(0, 0, 0, 0.50);
   --hig-label-tertiary: rgba(0, 0, 0, 0.26);
   --hig-label-quaternary: rgba(0, 0, 0, 0.10);
 
-  /* Selection, Accent & Focus (HIG pp. 41, 142) */
+  /* Selection, Accent & Focus */
   --hig-accent: #0A64FF;
   --hig-selection-bg-focused: #0A64FF;
   --hig-selection-bg-unfocused: #DCDCDC;
@@ -27,41 +27,21 @@
   --hig-warning: #E3A008;
   --hig-success: #27C93F;
 
-  /* Surfaces & Window Chrome (HIG pp. 15-16, 118-123) */
+  /* Web App Surfaces */
   --hig-window-bg: #FFFFFF;
-  --hig-pane-bg: #ECECEC;
-  --hig-inspector-bg: #F2F2F2;
-  --hig-toolbar-bg-opaque: linear-gradient(180deg, #EBEBEB 0%, #DBDBDB 100%);
-  --hig-toolbar-border-bottom: rgba(0, 0, 0, 0.16);
+  --hig-pane-bg: #F3F4F6;
+  --hig-inspector-bg: #F5F5F5;
+  --hig-toolbar-border-bottom: rgba(0, 0, 0, 0.14);
   --hig-splitter-color: rgba(0, 0, 0, 0.12);
-  --hig-title-active: #4D4D4D;
-  --hig-title-inactive: #A6A6A6;
 
-  /* Vibrancy Blending Recipes (HIG pp. 16-17, 119) */
-  --hig-vibrancy-in-window-bg: rgba(244, 244, 244, 0.82);
+  /* Vibrancy & Translucent Overlays */
+  --hig-vibrancy-in-window-bg: rgba(246, 246, 246, 0.90);
   --hig-vibrancy-in-window-filter: blur(16px) saturate(140%);
-  --hig-vibrancy-behind-window-light-bg: rgba(236, 236, 236, 0.72);
   --hig-vibrancy-behind-window-dark-bg: rgba(34, 34, 34, 0.84);
-  --hig-vibrancy-behind-window-filter: blur(28px) saturate(180%);
-  --hig-menu-bg: rgba(245, 245, 245, 0.88);
+  --hig-menu-bg: rgba(245, 245, 245, 0.92);
   --hig-menu-filter: blur(25px) saturate(160%);
 
-  /* Traffic Lights */
-  --hig-traffic-close: #FF5F57;
-  --hig-traffic-minimize: #FFBD2E;
-  --hig-traffic-fullscreen: #28C940;
-  --hig-traffic-inactive: #D4D4D4;
-
-  /* Control Fills, Borders & Fixed Heights (HIG pp. 177-180) */
-  --hig-btn-bg: #FFFFFF;
-  --hig-btn-bg-pressed: #ECECEC;
-  --hig-btn-border: rgba(0, 0, 0, 0.18);
-  --hig-btn-border-bottom: rgba(0, 0, 0, 0.26);
-  --hig-btn-default-bg: linear-gradient(180deg, #4CA2FF 0%, #006BFF 100%);
-  --hig-btn-default-bg-pressed: linear-gradient(180deg, #328CF0 0%, #0058D6 100%);
-  --hig-btn-default-border: #0055D4;
-  --hig-toolbar-ctrl-bg: linear-gradient(180deg, #FFFFFF 0%, #F2F2F2 100%);
-
+  /* Control Geometry (4px corners, 21px/18px/15px fixed heights) */
   --hig-radius-control: 4px;
   --hig-radius-window: 6px;
   --hig-radius-popover: 6px;
@@ -69,27 +49,19 @@
   --hig-control-h-small: 18px;
   --hig-control-h-mini: 15px;
 
-  /* Shadows & Spacing (HIG pp. 15, 156, 177) */
-  --hig-shadow-window-active: 0 18px 48px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(0, 0, 0, 0.14);
-  --hig-shadow-window-inactive: 0 6px 20px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.08);
-  --hig-shadow-sheet: 0 12px 32px rgba(0, 0, 0, 0.24), 0 0 0 1px rgba(0, 0, 0, 0.10);
-  --hig-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.12);
-
+  /* Shadows & Spacing */
+  --hig-shadow-window-active: 0 16px 40px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.14);
+  --hig-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.12);
   --hig-space-window: 20px;
-  --hig-space-group: 16px;
   --hig-space-button: 12px;
   --hig-space-stack: 8px;
-  --hig-space-destructive-gap: 24px;
 
-  /* Motion Physics (HIG pp. 36-37, 64) */
+  /* Motion Physics */
   --hig-duration-fast: 150ms;
   --hig-duration-base: 200ms;
-  --hig-duration-slow: 250ms;
   --hig-ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
-  --hig-ease-decelerate: cubic-bezier(0.22, 1, 0.36, 1);
-  --hig-ease-sheet: cubic-bezier(0.16, 1, 0.3, 1);
 
-  /* shadcn/ui Semantic Variable Bridge */
+  /* shadcn/ui CSS Variables */
   --background: #ffffff;
   --foreground: rgba(0, 0, 0, 0.85);
   --card: #f5f5f5;
@@ -151,11 +123,12 @@
     font-size: var(--hig-text-regular);
     line-height: var(--hig-leading-regular);
     color: var(--hig-label-primary);
+    background-color: var(--hig-window-bg);
     -webkit-font-smoothing: auto;
     user-select: none;
   }
 
-  /* HIG Table 69-1 Semantic Cursors */
+  /* Semantic Cursors (HIG Table 69-1) */
   button,
   select,
   label,
@@ -184,7 +157,7 @@
     user-select: text;
   }
 
-  /* Transient Overlay Scrollbars (HIG pp. 128-130) */
+  /* Transient Overlay Scrollbars */
   * {
     scrollbar-width: thin;
     scrollbar-color: rgba(0, 0, 0, 0.24) transparent;
@@ -216,131 +189,35 @@
 }
 
 /* ============================================================================
-   OS X Yosemite (10.10) Window & Surface Classes
+   Full-Viewport Web Application Surfaces (Yosemite Clarity + Vibrancy Tokens)
    ============================================================================ */
 
-/* Muted 2014 granite/sky desktop backdrop behind the application window */
-.osx-desktop-backdrop {
-  background:
-    radial-gradient(ellipse at 22% 18%, rgba(162, 198, 224, 0.55) 0%, transparent 55%),
-    radial-gradient(ellipse at 78% 26%, rgba(124, 159, 194, 0.45) 0%, transparent 50%),
-    linear-gradient(180deg, #527396 0%, #3d5673 45%, #2e3e52 100%);
-}
-
-/* Top Global Menu Bar (HIG pp. 72, 87) */
-.osx-menubar {
-  height: 22px;
-  background: rgba(242, 242, 242, 0.86);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  backdrop-filter: blur(22px) saturate(160%);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.16);
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12);
-}
-
-/* Application Window Frame */
-.osx-window {
-  background: var(--hig-window-bg);
-  border-radius: var(--hig-radius-window);
-  box-shadow: var(--hig-shadow-window-active);
+.hig-webapp {
+  height: 100vh;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
-  transition: box-shadow var(--hig-duration-fast) var(--hig-ease-standard);
+  background: var(--hig-window-bg);
 }
 
-.osx-window.is-maximized {
-  border-radius: 0;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14);
-}
-
-.osx-window.is-inactive {
-  box-shadow: var(--hig-shadow-window-inactive);
-}
-
-/* Traffic Lights (12px dots, 8px gap, hover symbols) */
-.osx-traffic-lights {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.osx-traffic-light {
-  width: 12px;
-  height: 12px;
-  padding: 0;
-  border-radius: 50%;
-  border: 0.5px solid rgba(0, 0, 0, 0.16);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
-  color: transparent;
-  cursor: default;
-}
-
-.osx-traffic-light--close {
-  background: var(--hig-traffic-close);
-}
-
-.osx-traffic-light--minimize {
-  background: var(--hig-traffic-minimize);
-}
-
-.osx-traffic-light--fullscreen {
-  background: var(--hig-traffic-fullscreen);
-}
-
-.osx-traffic-lights:hover .osx-traffic-light:not(:disabled) {
-  color: rgba(0, 0, 0, 0.58);
-}
-
-.osx-traffic-light:disabled {
-  background: var(--hig-traffic-inactive);
-  border-color: rgba(0, 0, 0, 0.10);
-  color: transparent;
-}
-
-.osx-window.is-inactive .osx-traffic-light {
-  background: var(--hig-traffic-inactive);
-  border-color: rgba(0, 0, 0, 0.10);
-}
-
-/* Unified Titlebar + Toolbar (in-window vibrancy, HIG pp. 118-123) */
-.osx-toolbar {
-  min-height: 38px;
+/* Full-Bleed Web Header Toolbar */
+.hig-topbar {
+  min-height: 40px;
   background: var(--hig-vibrancy-in-window-bg);
   -webkit-backdrop-filter: var(--hig-vibrancy-in-window-filter);
   backdrop-filter: var(--hig-vibrancy-in-window-filter);
   border-bottom: 1px solid var(--hig-toolbar-border-bottom);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
-.osx-window.is-inactive .osx-toolbar {
-  background: #ECECEC;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-.osx-window.is-inactive .osx-titlebar__title {
-  color: var(--hig-title-inactive);
-}
-
-/* Behind-Window Light Vibrant Primary Sidebar (strictly below toolbar, HIG p. 142) */
+/* Left Navigator Sidebar */
 .osx-sidebar {
-  background: var(--hig-vibrancy-behind-window-light-bg);
-  -webkit-backdrop-filter: var(--hig-vibrancy-behind-window-filter);
-  backdrop-filter: var(--hig-vibrancy-behind-window-filter);
+  background: var(--hig-pane-bg);
   border-right: 1px solid var(--hig-splitter-color);
 }
 
-.osx-window.is-inactive .osx-sidebar {
-  background: #F0F0F0;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-/* Focused vs. Unfocused Sidebar Row Selection (HIG pp. 119, 143) */
+/* Focused vs. Unfocused Sidebar Row Selection */
 .osx-sidebar__row[data-selected="true"] {
   background: var(--hig-selection-bg-unfocused);
   color: var(--hig-label-primary);
@@ -351,33 +228,28 @@
   color: #FFFFFF;
 }
 
-.osx-window.is-inactive .osx-sidebar__row[data-selected="true"] {
-  background: var(--hig-selection-bg-unfocused);
-  color: var(--hig-label-primary);
-}
-
-/* Secondary Inspector Sidebar: Opaque per HIG pp. 143-144 (never >1 vibrant source list) */
+/* Right Layer & Selection Inspector Sidebar */
 .osx-inspector {
   background: var(--hig-inspector-bg);
   border-left: 1px solid var(--hig-splitter-color);
 }
 
-/* Scope Bar (HIG p. 131) */
+/* Scope Bar Filter Strip */
 .osx-scopebar {
   min-height: 26px;
-  background: linear-gradient(180deg, #EBEBEB 0%, #DFDFDF 100%);
+  background: linear-gradient(180deg, #EFEFEF 0%, #E4E4E4 100%);
   border-bottom: 1px solid var(--hig-toolbar-border-bottom);
 }
 
-/* Window Bottom Status Bar */
+/* Web App Bottom Status Bar */
 .osx-statusbar {
-  height: 22px;
-  background: linear-gradient(180deg, #EFEFEF 0%, #DFDFDF 100%);
+  height: 24px;
+  background: linear-gradient(180deg, #F2F2F2 0%, #E5E5E5 100%);
   border-top: 1px solid var(--hig-toolbar-border-bottom);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.60);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
-/* Frosted Menu / Popover Surface (HIG pp. 72, 217) */
+/* Frosted Menu / Popover Surface */
 .osx-frosted-surface {
   background: var(--hig-menu-bg);
   -webkit-backdrop-filter: var(--hig-menu-filter);
@@ -386,7 +258,7 @@
   box-shadow: var(--hig-shadow-popover);
 }
 
-/* Translucent Dark HUD Overlay (HIG pp. 148-149) */
+/* Dark Frosted HUD Overlays on Silicon Canvas */
 .vibrant-dark {
   --hig-label-primary: rgba(255, 255, 255, 0.88);
   --hig-label-secondary: rgba(255, 255, 255, 0.58);
@@ -399,39 +271,7 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* Document-Modal Sheet Attached Beneath Toolbar (HIG pp. 152-153) */
-.osx-sheet {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--hig-pane-bg);
-  border: 1px solid rgba(0, 0, 0, 0.18);
-  border-top: none;
-  border-radius: 0 0 5px 5px;
-  box-shadow: var(--hig-shadow-sheet);
-  animation: osx-sheet-unfurl var(--hig-duration-slow) var(--hig-ease-sheet);
-}
-
-@keyframes osx-sheet-unfurl {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -14px);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
-}
-
-/* Horizontal Alert [No title] Chrome (HIG pp. 172-173) */
-.osx-alert-empty-bar {
-  height: 22px;
-  background: var(--hig-toolbar-bg-opaque);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
-}
-
-/* Colon-Aligned Form Grid (HIG pp. 51-53, 177) */
+/* Colon-Aligned Form Grid */
 .osx-form-grid {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -440,27 +280,21 @@
   align-items: center;
 }
 
-/* Drag Drop Target Highlight (HIG p. 294) */
+/* Drag Drop Target Highlight */
 .osx-drop-ring[data-drop-active="true"] {
   box-shadow: inset 0 0 0 2px var(--hig-accent);
 }
 
-/* ============================================================================
-   OS Accessibility Overrides (HIG pp. 36-37, 40-41)
-   ============================================================================ */
+/* Accessibility Overrides */
 @media (prefers-reduced-transparency: reduce) {
-  .osx-menubar,
-  .osx-toolbar,
-  .osx-sidebar,
+  .hig-topbar,
   .osx-frosted-surface,
   .vibrant-dark {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 
-  .osx-menubar,
-  .osx-toolbar,
-  .osx-sidebar,
+  .hig-topbar,
   .osx-frosted-surface {
     background: #F2F2F2;
   }
@@ -474,33 +308,18 @@
   :root {
     --hig-label-primary: #000000;
     --hig-label-secondary: rgba(0, 0, 0, 0.78);
-    --hig-label-tertiary: rgba(0, 0, 0, 0.56);
-    --hig-label-quaternary: rgba(0, 0, 0, 0.35);
     --hig-accent: #0044CC;
     --hig-selection-bg-focused: #0044CC;
     --hig-selection-bg-unfocused: #B8B8B8;
-    --hig-btn-border: #595959;
-    --hig-btn-border-bottom: #404040;
     --hig-toolbar-border-bottom: #595959;
     --hig-splitter-color: #595959;
-    --hig-vibrancy-in-window-bg: #EFEFEF;
-    --hig-vibrancy-behind-window-light-bg: #E6E6E6;
-    --hig-vibrancy-in-window-filter: none;
-    --hig-vibrancy-behind-window-filter: none;
   }
 
-  .osx-menubar,
-  .osx-toolbar,
-  .osx-sidebar,
+  .hig-topbar,
   .osx-frosted-surface {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-  }
-
-  .vibrant-dark {
-    background: #1C1C1C;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+    background: #EFEFEF;
   }
 }
 
@@ -508,7 +327,6 @@
   :root {
     --hig-duration-fast: 0ms;
     --hig-duration-base: 0ms;
-    --hig-duration-slow: 0ms;
   }
 
   *,

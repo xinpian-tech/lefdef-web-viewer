@@ -19,11 +19,8 @@ import {
 import { useViewerStore, type PreferencesPane } from '@/store/useViewerStore';
 
 /**
- * OS X Yosemite Modeless Preferences Window (HIG pp. 157-159, 189):
- * - Non-blocking modeless dialog opened from <AppName> > Preferences… (⌘,)
- * - 54px pane-switcher toolbar whose active item updates the window title directly
- * - Every option live-applies immediately (no Save / OK / Cancel buttons)
- * - Circular (?) Help button sits at bottom-right
+ * Instant live-apply Preferences dialog organized with icon+label pane tabs,
+ * colon-aligned controls, and bottom-right (?) Help button (no Save/Cancel buttons).
  */
 export const PreferencesModal: React.FC = () => {
   const {
@@ -56,20 +53,19 @@ export const PreferencesModal: React.FC = () => {
   return (
     <Dialog open={showPreferencesModal} onOpenChange={setShowPreferencesModal}>
       <DialogContent
-        windowTitle={preferencesPane}
-        modeless
+        title={`Preferences — ${preferencesPane}`}
         data-testid="preferences-window"
-        className="w-[460px] max-w-[92vw]"
+        className="max-w-[460px]"
       >
         <DialogDescription className="sr-only">
           Application preferences that apply immediately without requiring confirmation
         </DialogDescription>
 
-        {/* 54px Icon+Label Toolbar Pane Switcher (HIG pp. 158-159) */}
+        {/* Pane Switcher Tabs */}
         <div
           role="tablist"
           aria-label="Preference panes"
-          className="h-[54px] px-4 bg-[linear-gradient(180deg,#E8E8E8_0%,#DCDCDC_100%)] border-b border-black/15 flex items-center justify-center gap-3 select-none"
+          className="h-[52px] px-4 bg-[#EAEAEA] border-b border-black/12 flex items-center justify-center gap-3 select-none"
         >
           {panes.map((pane) => {
             const Icon = pane.icon;
@@ -82,20 +78,19 @@ export const PreferencesModal: React.FC = () => {
                 aria-selected={active}
                 data-testid={`prefs-tab-${pane.id.toLowerCase()}`}
                 onClick={() => setPreferencesPane(pane.id)}
-                className={`h-[44px] min-w-[78px] px-3 rounded-[4px] flex flex-col items-center justify-center gap-0.5 text-[11px] cursor-default outline-none focus-visible:shadow-[0_0_0_3px_var(--hig-focus-ring)] ${
+                className={`h-[42px] min-w-[78px] px-3 rounded-[4px] flex flex-col items-center justify-center gap-0.5 text-[11px] cursor-default outline-none focus-visible:shadow-[0_0_0_3px_var(--hig-focus-ring)] ${
                   active
                     ? 'bg-black/12 shadow-[inset_0_1px_1px_rgba(0,0,0,0.12)] font-medium text-[rgba(0,0,0,0.88)]'
                     : 'text-[rgba(0,0,0,0.68)] hover:bg-black/5'
                 }`}
               >
-                <Icon className="w-5 h-5" />
+                <Icon className="w-4 h-4" />
                 <span>{pane.id}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Pane Body (20px margins, colon-aligned controls) */}
         <div className="p-[20px] space-y-5">
           {preferencesPane === 'General' && (
             <div className="osx-form-grid">
@@ -128,7 +123,10 @@ export const PreferencesModal: React.FC = () => {
 
               <span />
               <label className="inline-flex items-center gap-2 text-[13px]">
-                <Checkbox checked={showPinText} onCheckedChange={(v) => setShowPinText(Boolean(v))} />
+                <Checkbox
+                  checked={showPinText}
+                  onCheckedChange={(v) => setShowPinText(Boolean(v))}
+                />
                 <span>Show primary I/O pin labels</span>
               </label>
             </div>
@@ -232,7 +230,6 @@ export const PreferencesModal: React.FC = () => {
             </div>
           )}
 
-          {/* Bottom-right Help (?) button only (no Save/Cancel in OS X Preferences, HIG p. 189) */}
           <div className="flex justify-end pt-1">
             <Popover>
               <PopoverTrigger asChild>
@@ -241,8 +238,8 @@ export const PreferencesModal: React.FC = () => {
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="end" className="w-64 text-[11px] leading-[15px]">
-                Changes take effect immediately across the active layout window. Close this window at
-                any time when finished.
+                Changes take effect immediately across the active workspace. Close this dialog when
+                finished.
               </PopoverContent>
             </Popover>
           </div>
