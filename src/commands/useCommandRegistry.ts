@@ -83,6 +83,7 @@ export function useCommandRegistry(openFilePicker?: () => void) {
     activeTabId,
     closeWorkspaceTab,
     openDashboardTab,
+    clearWorkspaceCache,
     requestFitToView,
     rendererRef,
     leftSidebarOpen,
@@ -262,6 +263,12 @@ export function useCommandRegistry(openFilePicker?: () => void) {
         breadcrumb: 'Settings › Preferences…',
         shortcut: '⌘,',
         run: () => setShowPreferencesModal(true),
+      },
+      {
+        id: 'app.clearCache',
+        label: 'Clear Saved Workspace Cache',
+        breadcrumb: 'Settings › Clear Saved Workspace Cache',
+        run: clearWorkspaceCache,
       },
       {
         id: 'file.open',
@@ -713,6 +720,7 @@ export function useCommandRegistry(openFilePicker?: () => void) {
       clearAllLefFiles,
       clearDrc,
       clearMeasurements,
+      clearWorkspaceCache,
       closeDefFile,
       closeWorkspace,
       closeWorkspaceTab,

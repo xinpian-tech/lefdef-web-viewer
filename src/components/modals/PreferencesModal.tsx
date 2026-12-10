@@ -42,6 +42,7 @@ export const PreferencesModal: React.FC = () => {
     setShowPinText,
     snapOptions,
     setSnapOptions,
+    clearWorkspaceCache,
   } = useViewerStore();
 
   const panes: Array<{ id: PreferencesPane; icon: React.FC<{ className?: string }> }> = [
@@ -129,6 +130,21 @@ export const PreferencesModal: React.FC = () => {
                 />
                 <span>Show primary I/O pin labels</span>
               </label>
+
+              <FormColonLabel>Workspace cache:</FormColonLabel>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="small"
+                  data-testid="prefs-clear-cache-btn"
+                  onClick={clearWorkspaceCache}
+                >
+                  Clear Saved Cache
+                </Button>
+                <span className="text-[11px] text-[rgba(0,0,0,0.52)]">
+                  Open tabs, rulers, and layer styles auto-save locally
+                </span>
+              </div>
             </div>
           )}
 

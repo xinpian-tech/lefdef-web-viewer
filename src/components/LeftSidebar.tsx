@@ -20,6 +20,7 @@ import { computeRulerMetrics, formatMeasurementCsv, formatMicrons } from '@lefde
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { ResizableScrollList } from '@/components/ui/resizable-scroll-list';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,6 +58,8 @@ export const LeftSidebar: React.FC = () => {
     leftTab,
     setLeftTab,
     leftSidebarOpen,
+    defListHeights,
+    setDefListHeight,
     removeLefFile,
     clearAllLefFiles,
     closeDefFile,
@@ -673,7 +676,13 @@ export const LeftSidebar: React.FC = () => {
                   </button>
                 </div>
               </div>
-              <div className="max-h-32 overflow-y-auto rounded-[3px] bg-white border border-[#C6C6C6] divide-y divide-[rgba(0,0,0,0.05)]">
+              <ResizableScrollList
+                id="components"
+                label="Components"
+                height={defListHeights.components}
+                defaultMaxHeight={128}
+                onHeightChange={(h) => setDefListHeight('components', h)}
+              >
                 {filteredComponents.map((c) => {
                   const sc = scene.componentByName.get(c.name);
                   return (
@@ -701,7 +710,7 @@ export const LeftSidebar: React.FC = () => {
                     </div>
                   );
                 })}
-              </div>
+              </ResizableScrollList>
             </section>
 
             {/* Pins */}
@@ -732,7 +741,13 @@ export const LeftSidebar: React.FC = () => {
                   </button>
                 </div>
               </div>
-              <div className="max-h-28 overflow-y-auto rounded-[3px] bg-white border border-[#C6C6C6] divide-y divide-[rgba(0,0,0,0.05)]">
+              <ResizableScrollList
+                id="pins"
+                label="Pins"
+                height={defListHeights.pins}
+                defaultMaxHeight={112}
+                onHeightChange={(h) => setDefListHeight('pins', h)}
+              >
                 {filteredPins.map((p) => {
                   const sp = scene.defPins.find((dp) => dp.name === p.name);
                   return (
@@ -758,7 +773,7 @@ export const LeftSidebar: React.FC = () => {
                     </div>
                   );
                 })}
-              </div>
+              </ResizableScrollList>
             </section>
 
             {/* Special Nets */}
@@ -825,7 +840,13 @@ export const LeftSidebar: React.FC = () => {
                   </button>
                 </div>
               </div>
-              <div className="max-h-32 overflow-y-auto rounded-[3px] bg-white border border-[#C6C6C6] divide-y divide-[rgba(0,0,0,0.05)]">
+              <ResizableScrollList
+                id="nets"
+                label="Nets"
+                height={defListHeights.nets}
+                defaultMaxHeight={128}
+                onHeightChange={(h) => setDefListHeight('nets', h)}
+              >
                 {filteredNets.map((n) => (
                   <div
                     key={n.name}
@@ -868,7 +889,7 @@ export const LeftSidebar: React.FC = () => {
                     </button>
                   </div>
                 ))}
-              </div>
+              </ResizableScrollList>
             </section>
           </div>
         )}

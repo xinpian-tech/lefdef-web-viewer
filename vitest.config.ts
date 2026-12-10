@@ -19,7 +19,11 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'json-summary'],
       reportsDirectory: './coverage',
-      include: ['packages/*/src/**/*.ts', 'src/store/tabHelpers.ts'],
+      include: [
+        'packages/*/src/**/*.ts',
+        'src/store/tabHelpers.ts',
+        'src/store/workspaceCache.ts',
+      ],
       exclude: ['**/*.test.ts', '**/index.ts'],
     },
   },

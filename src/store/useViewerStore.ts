@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createDefaultLayerStyle,
   getDefaultLayerColor,
@@ -38,6 +38,12 @@ import {
   type WorkspaceTabKind,
   type WorkspaceTabSession,
 } from './tabHelpers';
+import {
+  loadWorkspaceCache,
+  removeWorkspaceCache,
+  saveWorkspaceCache,
+  type CachedUiSettings,
+} from './workspaceCache';
 import { parseFilesInWorker, runDrcInWorker } from '../workers/workerClient';
 import { SAMPLE_SUITES, generateLargeDesignBenchmark } from '../samples/sampleDesigns';
 
@@ -57,6 +63,7 @@ export interface LoadingProgress {
 
 export type PreferencesPane = 'General' | 'Appearance' | 'Snapping';
 export type CanvasTheme = 'dark' | 'light';
+export type DefExplorerListKey = 'components' | 'pins' | 'nets';
 
 export interface AlertDialogState {
   title: string;
@@ -276,6 +283,8 @@ export interface ViewerContextValue {
   setLeftSidebarOpen: (v: boolean) => void;
   rightSidebarOpen: boolean;
   setRightSidebarOpen: (v: boolean) => void;
+  defListHeights: Record<DefExplorerListKey, number | null>;
+  setDefListHeight: (key: DefExplorerListKey, height: number | null) => void;
 
   loading: LoadingProgress | null;
   toast: ToastMessage | null;
@@ -300,6 +309,7 @@ export interface ViewerContextValue {
   rendererRef: React.MutableRefObject<LayoutRenderer | null>;
   fitTrigger: number;
   restoreCamera: { seq: number; camera: CameraState } | null;
+  notifyCameraChange: (cam: CameraState) => void;
   requestFitToView: () => void;
   focusBBox: (bbox: BBox) => void;
 
@@ -310,6 +320,7 @@ export interface ViewerContextValue {
   closeWorkspaceTab: (id: string) => void;
   openDashboardTab: () => void;
   reopenClosedTab: (id: string) => void;
+  clearWorkspaceCache: () => void;
 
   toggleLayer: (key: string) => void;
   soloLayer: (key: string) => void;
@@ -339,60 +350,124 @@ export interface ViewerContextValue {
 const ViewerContext = createContext<ViewerContextValue | null>(null);
 
 export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [lefFiles, setLefFiles] = useState<LoadedLefFile[]>([]);
-  const [defFile, setDefFile] = useState<LoadedDefFile | null>(null);
-  const [techData, setTechData] = useState<TechData | null>(null);
-  const [techPreset, setTechPreset] = useState<TechPresetName>('auto');
-  const [mode, setMode] = useState<ViewMode>('lef');
-  const [layerStyles, setLayerStyles] = useState<Record<string, LayerStyle>>({});
+  const [initialCache] = useState(() => loadWorkspaceCache());
+  const initialActiveTab = useMemo(() => {
+    if (!initialCache?.activeTabId) return null;
+    return initialCache.workspaceTabs.find((t) => t.id === initialCache.activeTabId) ?? null;
+  }, [initialCache]);
+  const initialHasInline = Boolean(
+    initialActiveTab && (initialActiveTab.lefFiles.length > 0 || initialActiveTab.defFile !== null),
+  );
 
-  const [tool, setTool] = useState<ViewerTool>('select');
-  const [snapOptions, setSnapOptions] = useState<SnapOptions>({
-    enabled: true,
-    vertex: true,
-    pinCenter: true,
-    edge: true,
-    ortho: false,
-  });
+  const [lefFiles, setLefFiles] = useState<LoadedLefFile[]>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.lefFiles : [],
+  );
+  const [defFile, setDefFile] = useState<LoadedDefFile | null>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.defFile : null,
+  );
+  const [techData, setTechData] = useState<TechData | null>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.techData : null,
+  );
+  const [techPreset, setTechPreset] = useState<TechPresetName>(() =>
+    initialActiveTab ? initialActiveTab.techPreset : 'auto',
+  );
+  const [mode, setMode] = useState<ViewMode>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.mode : 'lef',
+  );
+  const [layerStyles, setLayerStyles] = useState<Record<string, LayerStyle>>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.layerStyles : {},
+  );
 
-  const [showCellDetails, setShowCellDetails] = useState(true);
-  const [showComponentText, setShowComponentText] = useState(true);
-  const [showPinText, setShowPinText] = useState(true);
-  const [showFlightlines, setShowFlightlines] = useState(false);
-  const [showRows, setShowRows] = useState(true);
-  const [showTracks, setShowTracks] = useState(false);
-  const [showGCell, setShowGCell] = useState(false);
-  const [showBlockages, setShowBlockages] = useState(true);
-  const [showRegions, setShowRegions] = useState(true);
-  const [showDieArea, setShowDieArea] = useState(true);
-  const [showComponents, setShowComponents] = useState(true);
-  const [showPins, setShowPins] = useState(true);
-  const [showNets, setShowNets] = useState(true);
-  const [showSpecialNets, setShowSpecialNets] = useState(true);
-  const [showMinimap, setShowMinimap] = useState(true);
+  const [tool, setTool] = useState<ViewerTool>(() => initialCache?.ui.tool ?? 'select');
+  const [snapOptions, setSnapOptions] = useState<SnapOptions>(
+    () =>
+      initialCache?.ui.snapOptions ?? {
+        enabled: true,
+        vertex: true,
+        pinCenter: true,
+        edge: true,
+        ortho: false,
+      },
+  );
+
+  const [showCellDetails, setShowCellDetails] = useState(
+    () => initialCache?.ui.showCellDetails ?? true,
+  );
+  const [showComponentText, setShowComponentText] = useState(
+    () => initialCache?.ui.showComponentText ?? true,
+  );
+  const [showPinText, setShowPinText] = useState(() => initialCache?.ui.showPinText ?? true);
+  const [showFlightlines, setShowFlightlines] = useState(
+    () => initialCache?.ui.showFlightlines ?? false,
+  );
+  const [showRows, setShowRows] = useState(() => initialCache?.ui.showRows ?? true);
+  const [showTracks, setShowTracks] = useState(() => initialCache?.ui.showTracks ?? false);
+  const [showGCell, setShowGCell] = useState(() => initialCache?.ui.showGCell ?? false);
+  const [showBlockages, setShowBlockages] = useState(
+    () => initialCache?.ui.showBlockages ?? true,
+  );
+  const [showRegions, setShowRegions] = useState(() => initialCache?.ui.showRegions ?? true);
+  const [showDieArea, setShowDieArea] = useState(() => initialCache?.ui.showDieArea ?? true);
+  const [showComponents, setShowComponents] = useState(
+    () => initialCache?.ui.showComponents ?? true,
+  );
+  const [showPins, setShowPins] = useState(() => initialCache?.ui.showPins ?? true);
+  const [showNets, setShowNets] = useState(() => initialCache?.ui.showNets ?? true);
+  const [showSpecialNets, setShowSpecialNets] = useState(
+    () => initialCache?.ui.showSpecialNets ?? true,
+  );
+  const [showMinimap, setShowMinimap] = useState(() => initialCache?.ui.showMinimap ?? true);
 
   const [macroFilter, setMacroFilter] = useState('');
-  const [selectedCells, setSelectedCells] = useState<Set<string>>(new Set());
-  const [selectedLefPins, setSelectedLefPins] = useState<Set<string>>(new Set());
-  const [selectedLefObs, setSelectedLefObs] = useState<Set<string>>(new Set());
-  const [selectedComponents, setSelectedComponents] = useState<Set<string>>(new Set());
-  const [selectedPins, setSelectedPins] = useState<Set<string>>(new Set());
-  const [selectedNets, setSelectedNets] = useState<Set<string>>(new Set());
-  const [inspectedObject, setInspectedObject] = useState<HitResult | null>(null);
+  const [selectedCells, setSelectedCells] = useState<Set<string>>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.selectedCells : new Set(),
+  );
+  const [selectedLefPins, setSelectedLefPins] = useState<Set<string>>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.selectedLefPins : new Set(),
+  );
+  const [selectedLefObs, setSelectedLefObs] = useState<Set<string>>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.selectedLefObs : new Set(),
+  );
+  const [selectedComponents, setSelectedComponents] = useState<Set<string>>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.selectedComponents : new Set(),
+  );
+  const [selectedPins, setSelectedPins] = useState<Set<string>>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.selectedPins : new Set(),
+  );
+  const [selectedNets, setSelectedNets] = useState<Set<string>>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.selectedNets : new Set(),
+  );
+  const [inspectedObject, setInspectedObject] = useState<HitResult | null>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.inspectedObject : null,
+  );
 
-  const [drcViolations, setDrcViolations] = useState<DrcViolation[]>([]);
-  const [drcOverrides, setDrcOverrides] = useState<Record<string, Partial<TechLayerRule>>>({});
-  const [selectedDrcId, setSelectedDrcId] = useState<string | null>(null);
+  const [drcViolations, setDrcViolations] = useState<DrcViolation[]>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.drcViolations : [],
+  );
+  const [drcOverrides, setDrcOverrides] = useState<Record<string, Partial<TechLayerRule>>>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.drcOverrides : {},
+  );
+  const [selectedDrcId, setSelectedDrcId] = useState<string | null>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.selectedDrcId : null,
+  );
   const [drcRunning, setDrcRunning] = useState(false);
 
-  const [measurements, setMeasurements] = useState<Measurement[]>([]);
-  const [voltageConfig, setVoltageConfig] = useState<VoltageConfig>(defaultVoltageConfig);
+  const [measurements, setMeasurements] = useState<Measurement[]>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.measurements : [],
+  );
+  const [voltageConfig, setVoltageConfig] = useState<VoltageConfig>(() =>
+    initialHasInline && initialActiveTab?.voltageConfig
+      ? initialActiveTab.voltageConfig
+      : defaultVoltageConfig(),
+  );
   const [showVoltageModal, setShowVoltageModal] = useState(false);
   const [showExportImageModal, setShowExportImageModal] = useState(false);
   const [showLefDetailsModal, setShowLefDetailsModal] = useState(false);
   const [showDefDetailsModal, setShowDefDetailsModal] = useState(false);
 
-  const [leftTab, setLeftTab] = useState<LeftSidebarTab>('explorer');
+  const [leftTab, setLeftTab] = useState<LeftSidebarTab>(() =>
+    initialHasInline && initialActiveTab ? initialActiveTab.leftTab : 'explorer',
+  );
   const [leftSidebarOpen, setLeftSidebarOpenState] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true,
   );
@@ -414,16 +489,39 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, []);
 
+  const [defListHeights, setDefListHeights] = useState<Record<DefExplorerListKey, number | null>>(
+    () =>
+      initialCache?.ui.defListHeights ?? {
+        components: null,
+        pins: null,
+        nets: null,
+      },
+  );
+
+  const setDefListHeight = useCallback((key: DefExplorerListKey, height: number | null) => {
+    setDefListHeights((prev) => (prev[key] === height ? prev : { ...prev, [key]: height }));
+  }, []);
+
   const [loading, setLoading] = useState<LoadingProgress | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [fitTrigger, setFitTrigger] = useState(0);
-  const [restoreCamera, setRestoreCamera] = useState<{ seq: number; camera: CameraState } | null>(null);
+  const [restoreCamera, setRestoreCamera] = useState<{ seq: number; camera: CameraState } | null>(
+    () => (initialHasInline && initialActiveTab?.camera ? { seq: 1, camera: initialActiveTab.camera } : null),
+  );
 
-  const [workspaceTabs, setWorkspaceTabs] = useState<WorkspaceTabSession[]>([]);
-  const [activeTabId, setActiveTabId] = useState<string | null>(null);
-  const [recentlyClosedTabs, setRecentlyClosedTabs] = useState<WorkspaceTabSession[]>([]);
+  const [workspaceTabs, setWorkspaceTabs] = useState<WorkspaceTabSession[]>(
+    () => initialCache?.workspaceTabs ?? [],
+  );
+  const [activeTabId, setActiveTabId] = useState<string | null>(
+    () => initialCache?.activeTabId ?? null,
+  );
+  const [recentlyClosedTabs, setRecentlyClosedTabs] = useState<WorkspaceTabSession[]>(
+    () => initialCache?.recentlyClosedTabs ?? [],
+  );
 
-  const [canvasTheme, setCanvasTheme] = useState<CanvasTheme>('dark');
+  const [canvasTheme, setCanvasTheme] = useState<CanvasTheme>(
+    () => initialCache?.ui.canvasTheme ?? 'dark',
+  );
   const [showPreferencesModal, setShowPreferencesModal] = useState(false);
   const [preferencesPane, setPreferencesPane] = useState<PreferencesPane>('General');
   const [showAboutModal, setShowAboutModal] = useState(false);
@@ -432,8 +530,14 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
 
   const rendererRef = useRef<LayoutRenderer | null>(null);
-  const tabSeqRef = useRef(0);
-  const camSeqRef = useRef(0);
+  const tabSeqRef = useRef(initialCache?.maxTabSeq ?? 0);
+  const camSeqRef = useRef(initialHasInline && initialActiveTab?.camera ? 1 : 0);
+  const lastCameraRef = useRef<CameraState | null>(
+    initialActiveTab?.camera ?? null,
+  );
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cachePausedRef = useRef(false);
+  const rehydratingIdsRef = useRef<Set<string>>(new Set());
 
   const liveRef = useRef({
     activeTabId,
@@ -484,6 +588,53 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     leftTab,
   };
 
+  const cachedUi = useMemo<CachedUiSettings>(
+    () => ({
+      canvasTheme,
+      tool,
+      snapOptions,
+      showCellDetails,
+      showComponentText,
+      showPinText,
+      showFlightlines,
+      showRows,
+      showTracks,
+      showGCell,
+      showBlockages,
+      showRegions,
+      showDieArea,
+      showComponents,
+      showPins,
+      showNets,
+      showSpecialNets,
+      showMinimap,
+      defListHeights,
+    }),
+    [
+      canvasTheme,
+      defListHeights,
+      showBlockages,
+      showCellDetails,
+      showComponentText,
+      showComponents,
+      showDieArea,
+      showFlightlines,
+      showGCell,
+      showMinimap,
+      showNets,
+      showPinText,
+      showPins,
+      showRegions,
+      showRows,
+      showSpecialNets,
+      showTracks,
+      snapOptions,
+      tool,
+    ],
+  );
+  const uiRef = useRef<CachedUiSettings>(cachedUi);
+  uiRef.current = cachedUi;
+
   const buildSnapshotFromLive = useCallback(
     (meta: Pick<WorkspaceTabSession, 'id' | 'sourceKey' | 'explicitTitle' | 'openedAt'>): WorkspaceTabSession => {
       const cur = liveRef.current;
@@ -514,7 +665,7 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         selectedNets: cur.selectedNets,
         inspectedObject: cur.inspectedObject,
         leftTab: cur.leftTab,
-        camera: rendererRef.current?.getCamera() ?? null,
+        camera: rendererRef.current?.getCamera() ?? lastCameraRef.current,
         openedAt: meta.openedAt,
       };
     },
@@ -538,9 +689,53 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [buildSnapshotFromLive],
   );
 
+  const flushWorkspaceCache = useCallback(() => {
+    if (cachePausedRef.current) return;
+    const cur = liveRef.current;
+    saveWorkspaceCache({
+      ui: uiRef.current,
+      activeTabId: cur.activeTabId,
+      workspaceTabs: snapshotActiveIntoTabs(cur.workspaceTabs),
+      recentlyClosedTabs: cur.recentlyClosedTabs,
+    });
+  }, [snapshotActiveIntoTabs]);
+
+  const scheduleCacheSave = useCallback(() => {
+    cachePausedRef.current = false;
+    if (saveTimerRef.current !== null) {
+      clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
+      flushWorkspaceCache();
+    }, 450);
+  }, [flushWorkspaceCache]);
+
+  const notifyCameraChange = useCallback(
+    (cam: CameraState) => {
+      lastCameraRef.current = cam;
+      scheduleCacheSave();
+    },
+    [scheduleCacheSave],
+  );
+
+  const clearWorkspaceCache = useCallback(() => {
+    cachePausedRef.current = true;
+    if (saveTimerRef.current !== null) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    removeWorkspaceCache();
+    setToast({
+      kind: 'info',
+      message: 'Cleared saved workspace cache from browser storage',
+    });
+  }, []);
+
   const clearActiveStage = useCallback(() => {
     setActiveTabId(null);
     setRestoreCamera(null);
+    lastCameraRef.current = null;
     setLefFiles([]);
     setDefFile(null);
     setTechData(null);
@@ -561,6 +756,7 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const hydrateTabToStage = useCallback((tab: WorkspaceTabSession) => {
+    lastCameraRef.current = tab.camera ?? null;
     setActiveTabId(tab.id);
     setLefFiles(tab.lefFiles);
     setDefFile(tab.defFile);
@@ -568,7 +764,7 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setTechPreset(tab.techPreset);
     setMode(tab.mode);
     setLayerStyles(tab.layerStyles);
-    setVoltageConfig(tab.voltageConfig);
+    setVoltageConfig(tab.voltageConfig ?? defaultVoltageConfig());
     setDrcViolations(tab.drcViolations);
     setDrcOverrides(tab.drcOverrides);
     setSelectedDrcId(tab.selectedDrcId);
@@ -589,6 +785,127 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, []);
 
+  const rehydrateDeferredSampleTab = useCallback(
+    async (tab: WorkspaceTabSession) => {
+      if (!tab.sourceKey?.startsWith('sample:')) return;
+      if (tab.lefFiles.length > 0 || tab.defFile !== null) return;
+      if (rehydratingIdsRef.current.has(tab.id)) return;
+      rehydratingIdsRef.current.add(tab.id);
+
+      try {
+        const key = tab.sourceKey;
+        const isBench = key.startsWith('sample:benchmark_');
+        let rawFiles: Array<{ name: string; content: string; byteSize: number }> = [];
+        let displayName = tab.title;
+
+        if (isBench) {
+          const count = Number.parseInt(key.replace('sample:benchmark_', ''), 10) || 25000;
+          rawFiles = generateLargeDesignBenchmark(count).map((f) => ({
+            name: f.name,
+            content: f.content,
+            byteSize: f.content.length,
+          }));
+          displayName = `${count.toLocaleString()}-Cell Benchmark`;
+        } else {
+          const suiteId = key.replace('sample:', '');
+          const suite = SAMPLE_SUITES.find((s) => s.id === suiteId);
+          if (!suite) return;
+          rawFiles = suite.files.map((f) => ({
+            name: f.name,
+            content: f.content,
+            byteSize: f.content.length,
+          }));
+          displayName = suite.name;
+        }
+
+        setLoading({
+          active: true,
+          stage: `Restoring ${displayName}…`,
+          fileName: rawFiles[0]?.name ?? displayName,
+          percent: 5,
+        });
+
+        const res = await parseFilesInWorker(rawFiles, (ev) => {
+          setLoading({
+            active: true,
+            stage: ev.stage,
+            fileName: ev.fileName,
+            percent: ev.percent,
+          });
+        });
+
+        let nextTech: TechData | null = null;
+        for (const lef of res.lefFiles) {
+          if (lef.data.layers.length > 0 || lef.data.sites.length > 0 || lef.data.manufacturingGrid) {
+            nextTech = mergeTechData(nextTech, extractTechFromLef(lef.data, lef.name));
+          }
+        }
+        if (res.tech) {
+          nextTech = mergeTechData(nextTech, res.tech);
+        }
+
+        const nextDef = res.defFiles[res.defFiles.length - 1] ?? null;
+        const keys = collectAllLayerKeys(res.lefFiles, nextDef);
+        const defaultStyles = buildLayerStyles(keys, {}, tab.techPreset, nextTech);
+        const mergedStyles: Record<string, LayerStyle> = { ...defaultStyles };
+        for (const [k, savedStyle] of Object.entries(tab.layerStyles)) {
+          if (mergedStyles[k]) {
+            mergedStyles[k] = { ...mergedStyles[k], ...savedStyle };
+          }
+        }
+
+        const nextVoltage =
+          tab.voltageConfig ??
+          (res.lefFiles.length > 0
+            ? initializeVoltageConfig(
+                res.lefFiles[0].data,
+                res.lefFiles[0].name.replace(/\.[^.]+$/, ''),
+              )
+            : defaultVoltageConfig());
+
+        const hydratedTab: WorkspaceTabSession = {
+          ...tab,
+          lefFiles: res.lefFiles,
+          defFile: nextDef,
+          techData: nextTech,
+          layerStyles: mergedStyles,
+          voltageConfig: nextVoltage,
+        };
+
+        setWorkspaceTabs((prev) =>
+          prev.map((t) => (t.id === tab.id ? hydratedTab : t)),
+        );
+        if (liveRef.current.activeTabId === tab.id) {
+          hydrateTabToStage(hydratedTab);
+        }
+
+        if (key === 'sample:drc_showcase' && tab.drcViolations.length === 0) {
+          setDrcRunning(true);
+          try {
+            const violations = await runDrcInWorker({
+              lefFiles: res.lefFiles.map((f) => f.data),
+              def: nextDef?.data ?? null,
+              tech: nextTech,
+              ruleOverrides: tab.drcOverrides,
+            });
+            setWorkspaceTabs((prev) =>
+              prev.map((t) => (t.id === tab.id ? { ...t, drcViolations: violations } : t)),
+            );
+            if (liveRef.current.activeTabId === tab.id) {
+              setDrcViolations(violations);
+            }
+          } finally {
+            setDrcRunning(false);
+          }
+        }
+      } finally {
+        rehydratingIdsRef.current.delete(tab.id);
+        setLoading(null);
+      }
+    },
+    [hydrateTabToStage],
+  );
+
   const switchWorkspaceTab = useCallback(
     (id: string) => {
       const cur = liveRef.current;
@@ -598,8 +915,11 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const updatedTabs = snapshotActiveIntoTabs(cur.workspaceTabs);
       setWorkspaceTabs(updatedTabs);
       hydrateTabToStage(target);
+      if (target.lefFiles.length === 0 && target.defFile === null && target.sourceKey?.startsWith('sample:')) {
+        void rehydrateDeferredSampleTab(target);
+      }
     },
-    [hydrateTabToStage, snapshotActiveIntoTabs],
+    [hydrateTabToStage, rehydrateDeferredSampleTab, snapshotActiveIntoTabs],
   );
 
   const openDashboardTab = useCallback(() => {
@@ -633,12 +953,15 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (remaining.length > 0) {
           const nextTab = remaining[Math.min(idx, remaining.length - 1)];
           hydrateTabToStage(nextTab);
+          if (nextTab.lefFiles.length === 0 && nextTab.defFile === null && nextTab.sourceKey?.startsWith('sample:')) {
+            void rehydrateDeferredSampleTab(nextTab);
+          }
         } else {
           clearActiveStage();
         }
       }
     },
-    [buildSnapshotFromLive, clearActiveStage, hydrateTabToStage],
+    [buildSnapshotFromLive, clearActiveStage, hydrateTabToStage, rehydrateDeferredSampleTab],
   );
 
   const reopenClosedTab = useCallback(
@@ -652,13 +975,98 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (alreadyOpen) {
         setWorkspaceTabs(baseTabs);
         hydrateTabToStage(alreadyOpen);
+        if (
+          alreadyOpen.lefFiles.length === 0 &&
+          alreadyOpen.defFile === null &&
+          alreadyOpen.sourceKey?.startsWith('sample:')
+        ) {
+          void rehydrateDeferredSampleTab(alreadyOpen);
+        }
         return;
       }
       setWorkspaceTabs([...baseTabs, target]);
       hydrateTabToStage(target);
+      if (target.lefFiles.length === 0 && target.defFile === null && target.sourceKey?.startsWith('sample:')) {
+        void rehydrateDeferredSampleTab(target);
+      }
     },
-    [hydrateTabToStage, snapshotActiveIntoTabs],
+    [hydrateTabToStage, rehydrateDeferredSampleTab, snapshotActiveIntoTabs],
   );
+
+  // Rehydrate deferred sample tab on initial reload + surface quota omission notices once
+  const initHandledRef = useRef(false);
+  useEffect(() => {
+    if (initHandledRef.current) return;
+    initHandledRef.current = true;
+    if (initialActiveTab && initialActiveTab.lefFiles.length === 0 && initialActiveTab.defFile === null && initialActiveTab.sourceKey?.startsWith('sample:')) {
+      void rehydrateDeferredSampleTab(initialActiveTab);
+    } else if (initialCache?.omittedTabTitles && initialCache.omittedTabTitles.length > 0) {
+      setToast({
+        kind: 'info',
+        message: `Large workspace file(s) could not be cached locally (${initialCache.omittedTabTitles.join(', ')}). Re-drop them to restore.`,
+      });
+    }
+  }, [initialActiveTab, initialCache, rehydrateDeferredSampleTab]);
+
+  // Debounced auto-save to localStorage whenever workspace state or UI preferences change
+  const didMountSaveRef = useRef(false);
+  useEffect(() => {
+    if (!didMountSaveRef.current) {
+      didMountSaveRef.current = true;
+      return;
+    }
+    scheduleCacheSave();
+    return () => {
+      if (saveTimerRef.current !== null) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+  }, [
+    activeTabId,
+    cachedUi,
+    defFile,
+    drcOverrides,
+    drcViolations,
+    layerStyles,
+    leftTab,
+    lefFiles,
+    measurements,
+    mode,
+    recentlyClosedTabs,
+    scheduleCacheSave,
+    selectedCells,
+    selectedComponents,
+    selectedDrcId,
+    selectedLefObs,
+    selectedLefPins,
+    selectedNets,
+    selectedPins,
+    techData,
+    techPreset,
+    voltageConfig,
+    workspaceTabs,
+  ]);
+
+  // Flush cache immediately on accidental tab close, reload, or page hide
+  useEffect(() => {
+    const onUnloadOrHide = () => {
+      flushWorkspaceCache();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushWorkspaceCache();
+      }
+    };
+    window.addEventListener('pagehide', onUnloadOrHide);
+    window.addEventListener('beforeunload', onUnloadOrHide);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', onUnloadOrHide);
+      window.removeEventListener('beforeunload', onUnloadOrHide);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [flushWorkspaceCache]);
 
   const requestFitToView = useCallback(() => {
     setFitTrigger((n) => n + 1);
@@ -1688,6 +2096,8 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setLeftSidebarOpen,
     rightSidebarOpen,
     setRightSidebarOpen,
+    defListHeights,
+    setDefListHeight,
     loading,
     toast,
     setToast,
@@ -1709,6 +2119,7 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     rendererRef,
     fitTrigger,
     restoreCamera,
+    notifyCameraChange,
     requestFitToView,
     focusBBox,
     workspaceTabs,
@@ -1718,6 +2129,7 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     closeWorkspaceTab,
     openDashboardTab,
     reopenClosedTab,
+    clearWorkspaceCache,
     toggleLayer,
     soloLayer,
     setLayerColor,

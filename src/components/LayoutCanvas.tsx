@@ -37,6 +37,7 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
     rendererRef,
     fitTrigger,
     restoreCamera,
+    notifyCameraChange,
     layerStyles,
     techPreset,
     canvasTheme,
@@ -117,6 +118,9 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
       onStats: (stats) => {
         onStatsChange(stats);
       },
+      onCameraChange: (cam) => {
+        notifyCameraChange(cam);
+      },
     });
     rendererRef.current = renderer;
 
@@ -128,7 +132,7 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
       detach();
       rendererRef.current = null;
     };
-  }, [onStatsChange, rendererRef, showMinimap]);
+  }, [notifyCameraChange, onStatsChange, rendererRef, showMinimap]);
 
   // Re-attach when minimap visibility toggles
   useEffect(() => {
