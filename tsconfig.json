@@ -17,6 +17,7 @@
     "noFallthroughCasesInSwitch": true,
     "baseUrl": ".",
     "paths": {
+      "@/*": ["./src/*"],
       "@lefdef/core": ["./packages/core/src/index.ts"],
       "@lefdef/parser": ["./packages/parser/src/index.ts"],
       "@lefdef/drc": ["./packages/drc/src/index.ts"],

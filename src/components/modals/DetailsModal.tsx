@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: MIT
 
 import React from 'react';
-import { X } from 'lucide-react';
-import { useViewerStore } from '../../store/useViewerStore';
+import { Dialog, DialogContent, DialogDescription } from '@/components/ui/dialog';
+import { FormColonLabel } from '@/components/ui/label';
+import { useViewerStore } from '@/store/useViewerStore';
 
+/**
+ * Modeless Info Window (HIG pp. 145-147):
+ * Displays static LEF/DEF metadata with selectable read-only values and colon-aligned layout.
+ */
 export const DetailsModal: React.FC = () => {
   const {
     showLefDetailsModal,
@@ -14,53 +19,53 @@ export const DetailsModal: React.FC = () => {
     defFile,
   } = useViewerStore();
 
-  if (!showLefDetailsModal && !showDefDetailsModal) return null;
+  const open = showLefDetailsModal || showDefDetailsModal;
+  const title = showLefDetailsModal ? 'LEF Library Info' : 'DEF Design Info';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
-      <div className="w-full max-w-2xl max-h-[82vh] flex flex-col rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden text-xs">
-        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-slate-100">
-            {showLefDetailsModal ? 'LEF Library Details' : 'DEF Design Details'}
-          </h2>
-          <button
-            type="button"
-            onClick={() => {
-              setShowLefDetailsModal(false);
-              setShowDefDetailsModal(false);
-            }}
-            className="p-1 rounded-md hover:bg-slate-800 text-slate-400 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        if (!v) {
+          setShowLefDetailsModal(false);
+          setShowDefDetailsModal(false);
+        }
+      }}
+    >
+      <DialogContent windowTitle={title} modeless className="max-w-2xl max-h-[80vh]">
+        <DialogDescription className="sr-only">
+          Detailed metadata for the loaded LEF libraries or DEF design
+        </DialogDescription>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-3 font-mono text-[11px]">
+        <div className="flex-1 overflow-y-auto p-[20px] space-y-4 text-[11px] font-mono tabular-nums">
           {showLefDetailsModal && (
             <>
               {lefFiles.length === 0 ? (
-                <div className="text-slate-400">No LEF files loaded.</div>
+                <div className="text-[rgba(0,0,0,0.52)] font-sans text-[13px]">
+                  No LEF libraries are currently loaded.
+                </div>
               ) : (
                 lefFiles.map((file, idx) => (
                   <div key={file.id} className="space-y-2">
-                    <div className="text-cyan-300 font-semibold">
+                    <div className="font-sans text-[13px] font-semibold text-[rgba(0,0,0,0.85)]">
                       LEF #{idx + 1}: {file.name} ({file.data.macros.length} macros,{' '}
-                      {file.data.layers.length} tech layers)
+                      {file.data.layers.length} layers)
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="rounded-[4px] border border-[#C6C6C6] bg-white divide-y divide-[rgba(0,0,0,0.06)]">
                       {file.data.macros.slice(0, 100).map((m) => (
-                        <details
-                          key={m.name}
-                          className="rounded-lg bg-slate-950/70 border border-slate-800 p-2"
-                        >
-                          <summary className="cursor-pointer text-slate-100 font-semibold">
+                        <details key={m.name} className="px-2.5 py-1.5">
+                          <summary className="text-[11px] text-[rgba(0,0,0,0.85)] font-semibold select-text">
                             {m.name} ({m.sizeX.toFixed(3)} × {m.sizeY.toFixed(3)} um, {m.pins.length}{' '}
                             pins)
                           </summary>
-                          <div className="mt-1.5 text-slate-400 space-y-0.5 pl-2">
-                            <div>Class: {m.class || 'CORE'} • Site: {m.site || '—'}</div>
-                            <div>Origin: ({m.origin[0]}, {m.origin[1]}) • Foreign: {m.foreign || '—'}</div>
-                            <div>OBS blocks: {m.obs.length}</div>
+                          <div className="mt-1.5 pl-4 text-[10px] text-[rgba(0,0,0,0.62)] space-y-0.5 select-text">
+                            <div>
+                              Class: {m.class || 'CORE'} · Site: {m.site || '—'}
+                            </div>
+                            <div>
+                              Origin: ({m.origin[0]}, {m.origin[1]}) · Foreign: {m.foreign || '—'}
+                            </div>
+                            <div>Obstruction blocks: {m.obs.length}</div>
                           </div>
                         </details>
                       ))}
@@ -74,22 +79,57 @@ export const DetailsModal: React.FC = () => {
           {showDefDetailsModal && (
             <>
               {!defFile ? (
-                <div className="text-slate-400">No DEF file loaded.</div>
+                <div className="text-[rgba(0,0,0,0.52)] font-sans text-[13px]">
+                  No DEF design is currently loaded.
+                </div>
               ) : (
-                <div className="space-y-2 text-slate-300">
-                  <div>Design: {defFile.data.designName}</div>
-                  <div>Version: {defFile.data.version ?? '5.8'} • DBU: {defFile.data.unitsPerMicron}/um</div>
-                  <div>Die Area Vertices: {defFile.data.dieAreaPoints.length}</div>
-                  <div>Components: {defFile.data.components.length.toLocaleString()}</div>
-                  <div>Pins: {defFile.data.pins.length}</div>
-                  <div>Nets: {defFile.data.nets.length.toLocaleString()}</div>
-                  <div>Special Nets: {defFile.data.specialNets.length}</div>
-                  <div>Vias: {defFile.data.vias.length} • Rows: {defFile.data.rows.length} • Tracks: {defFile.data.tracks.length}</div>
-                  <div>Blockages: {defFile.data.blockages.length} • Regions: {defFile.data.regions.length}</div>
+                <div className="space-y-4">
+                  <div className="osx-form-grid bg-white rounded-[4px] border border-[#C6C6C6] p-3">
+                    <FormColonLabel size="small">Design:</FormColonLabel>
+                    <span className="select-text text-[rgba(0,0,0,0.88)]">
+                      {defFile.data.designName}
+                    </span>
+
+                    <FormColonLabel size="small">Version:</FormColonLabel>
+                    <span className="select-text">
+                      {defFile.data.version ?? '5.8'} · {defFile.data.unitsPerMicron} DBU/um
+                    </span>
+
+                    <FormColonLabel size="small">Components:</FormColonLabel>
+                    <span className="select-text">
+                      {defFile.data.components.length.toLocaleString()}
+                    </span>
+
+                    <FormColonLabel size="small">Primary pins:</FormColonLabel>
+                    <span className="select-text">{defFile.data.pins.length}</span>
+
+                    <FormColonLabel size="small">Signal nets:</FormColonLabel>
+                    <span className="select-text">
+                      {defFile.data.nets.length.toLocaleString()}
+                    </span>
+
+                    <FormColonLabel size="small">Special nets:</FormColonLabel>
+                    <span className="select-text">{defFile.data.specialNets.length}</span>
+
+                    <FormColonLabel size="small">Vias &amp; rows:</FormColonLabel>
+                    <span className="select-text">
+                      {defFile.data.vias.length} vias · {defFile.data.rows.length} rows ·{' '}
+                      {defFile.data.tracks.length} tracks
+                    </span>
+
+                    <FormColonLabel size="small">Constraints:</FormColonLabel>
+                    <span className="select-text">
+                      {defFile.data.blockages.length} blockages · {defFile.data.regions.length}{' '}
+                      regions
+                    </span>
+                  </div>
+
                   {defFile.data.dieAreaPoints.length > 0 && (
-                    <div className="pt-2 border-t border-slate-800">
-                      <div className="text-cyan-300 mb-1">DIEAREA Coordinates (DBU):</div>
-                      <div className="flex flex-wrap gap-2 text-slate-400">
+                    <div className="rounded-[4px] bg-white border border-[#C6C6C6] p-3 space-y-1">
+                      <div className="font-sans text-[11px] font-semibold text-[rgba(0,0,0,0.65)]">
+                        DIEAREA Vertices (DBU)
+                      </div>
+                      <div className="flex flex-wrap gap-2 text-[10px] text-[rgba(0,0,0,0.78)] select-text">
                         {defFile.data.dieAreaPoints.map((pt, i) => (
                           <span key={i}>
                             ({pt[0]}, {pt[1]})
@@ -103,7 +143,7 @@ export const DetailsModal: React.FC = () => {
             </>
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };

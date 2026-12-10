@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: MIT
 
 import React, { useRef } from 'react';
-import {
-  Cpu,
-  FileUp,
-  FolderOpen,
-  Gauge,
-  Layers,
-  ShieldAlert,
-  Sparkles,
-} from 'lucide-react';
-import { SAMPLE_SUITES } from '../samples/sampleDesigns';
-import { useViewerStore } from '../store/useViewerStore';
+import { Cpu, Layers, ShieldAlert } from 'lucide-react';
+import { AppIcon } from '@/components/icons/AppIcon';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { SAMPLE_SUITES } from '@/samples/sampleDesigns';
+import { useViewerStore } from '@/store/useViewerStore';
 
 export const EmptyStateHero: React.FC = () => {
   const { ingestBrowserFiles, loadSampleSuite, loadLargeBenchmark } = useViewerStore();
@@ -20,13 +15,22 @@ export const EmptyStateHero: React.FC = () => {
   return (
     <div
       data-testid="empty-state-hero"
-      className="h-full w-full flex items-center justify-center p-6 overflow-y-auto bg-[radial-gradient(circle_at_top,_rgba(34,211,238,0.08),_transparent_55%),_linear-gradient(180deg,_#020617_0%,_#090d1a_100%)]"
+      className="h-full w-full flex items-center justify-center p-6 overflow-y-auto bg-[#F8F8F8]"
     >
-      <div className="max-w-3xl w-full flex flex-col gap-6">
-        {/* Drop Card */}
+      <div className="max-w-3xl w-full flex flex-col gap-5">
+        {/* Document Drop Area */}
         <div
-          onClick={() => fileInputRef.current?.click()}
-          className="group cursor-pointer rounded-2xl border-2 border-dashed border-slate-700/80 hover:border-cyan-400/70 bg-slate-900/60 hover:bg-slate-900/85 transition-all p-8 text-center shadow-xl"
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.currentTarget.setAttribute('data-drop-active', 'true');
+          }}
+          onDragLeave={(e) => {
+            e.currentTarget.removeAttribute('data-drop-active');
+          }}
+          onDrop={(e) => {
+            e.currentTarget.removeAttribute('data-drop-active');
+          }}
+          className="osx-drop-ring rounded-[6px] border border-[rgba(0,0,0,0.14)] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] p-7 text-center flex flex-col items-center"
         >
           <input
             ref={fileInputRef}
@@ -41,59 +45,55 @@ export const EmptyStateHero: React.FC = () => {
               }
             }}
           />
-          <div className="mx-auto w-14 h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-300 group-hover:scale-105 transition-transform mb-4">
-            <FileUp className="w-7 h-7" />
-          </div>
-          <h1 className="text-xl font-semibold text-slate-100 tracking-tight">
-            Drag &amp; Drop LEF, DEF, Tech, or DRC Files Here
+
+          <AppIcon size={64} className="mb-3" />
+
+          <h1 className="text-[15px] font-semibold text-[rgba(0,0,0,0.85)] tracking-[-0.01em]">
+            Drop LEF, DEF, Technology, or DRC Files Here
           </h1>
-          <p className="text-sm text-slate-400 mt-1.5 max-w-xl mx-auto">
-            100% client-side static EDA studio — parse multi-LEF libraries, DEF 5.8 routed designs,
-            KLayout <code className="text-cyan-300">.lyp</code> / <code className="text-cyan-300">.tf</code>{' '}
-            tech files, and DRC reports directly in your browser.
+          <p className="text-[11px] leading-[15px] text-[rgba(0,0,0,0.58)] mt-1 max-w-lg">
+            Files are parsed locally in your browser using a background worker without uploading data
+            to any server.
           </p>
 
-          <div className="flex flex-wrap items-center justify-center gap-2 mt-4">
-            {[
-              '.lef / .tlef',
-              '.def',
-              '.lyp (KLayout)',
-              '.tf / .layermap',
-              '.rpt / .lyrdb (DRC)',
-            ].map((ext) => (
-              <span
-                key={ext}
-                className="px-2.5 py-1 rounded-md text-[11px] font-mono bg-slate-950/80 text-slate-300 border border-slate-800"
-              >
-                {ext}
-              </span>
-            ))}
+          <div className="flex flex-wrap items-center justify-center gap-1.5 mt-3.5">
+            {['.lef / .tlef', '.def', '.lyp (KLayout)', '.tf / .layermap', '.rpt / .lyrdb'].map(
+              (ext) => (
+                <span
+                  key={ext}
+                  className="px-2 py-0.5 rounded-[3px] text-[10px] font-mono bg-[#F2F2F2] text-[rgba(0,0,0,0.72)] border border-[rgba(0,0,0,0.12)]"
+                >
+                  {ext}
+                </span>
+              ),
+            )}
           </div>
 
-          <div className="mt-5">
-            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-medium text-xs shadow-lg shadow-cyan-500/20 transition-colors">
-              <FolderOpen className="w-4 h-4" />
-              Browse Local Files
-            </span>
+          <div className="mt-4 flex items-center justify-center gap-3">
+            <Button
+              variant="default"
+              size="regular"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Open Files…
+            </Button>
           </div>
         </div>
 
-        {/* Sample Suites */}
-        <div className="flex flex-col gap-3">
+        {/* Quick-Start Sample Designs */}
+        <div className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-              Quick Start Sample Designs
+            <h2 className="text-[11px] font-semibold text-[rgba(0,0,0,0.62)] uppercase tracking-[0.03em]">
+              Sample Designs
             </h2>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="small"
               data-testid="load-25k-benchmark-btn"
               onClick={() => void loadLargeBenchmark(25000)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition-colors cursor-pointer"
             >
-              <Gauge className="w-3.5 h-3.5" />
-              25k-Cell Stress Benchmark
-            </button>
+              25k-Cell Benchmark
+            </Button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -110,25 +110,20 @@ export const EmptyStateHero: React.FC = () => {
                   type="button"
                   data-testid={`sample-${suite.id}`}
                   onClick={() => void loadSampleSuite(suite.id)}
-                  className="text-left rounded-xl bg-slate-900/75 hover:bg-slate-800/80 border border-slate-800 hover:border-cyan-500/40 p-4 transition-all cursor-pointer flex flex-col gap-2"
+                  className="text-left rounded-[5px] bg-white hover:bg-[#F5F8FF] border border-[rgba(0,0,0,0.14)] hover:border-[#0A64FF]/60 p-3.5 transition-colors flex flex-col gap-1.5 shadow-[0_1px_1px_rgba(0,0,0,0.03)] focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--hig-focus-ring)]"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
-                      <Icon className="w-4 h-4 text-cyan-400 shrink-0" />
-                      {suite.name}
-                    </span>
+                  <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[rgba(0,0,0,0.85)]">
+                    <Icon className="w-4 h-4 text-[#0A64FF] shrink-0" />
+                    <span className="truncate">{suite.name}</span>
                   </div>
-                  <p className="text-[11px] text-slate-400 leading-relaxed flex-1">
+                  <p className="text-[11px] leading-[15px] text-[rgba(0,0,0,0.58)] flex-1">
                     {suite.description}
                   </p>
                   <div className="flex flex-wrap gap-1 pt-1">
                     {suite.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="px-1.5 py-0.5 rounded bg-slate-950/70 text-[10px] font-mono text-slate-400 border border-slate-800/80"
-                      >
+                      <Badge key={tag} variant="neutral" className="font-mono">
                         {tag}
-                      </span>
+                      </Badge>
                     ))}
                   </div>
                 </button>

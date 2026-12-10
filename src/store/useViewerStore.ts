@@ -44,6 +44,16 @@ export interface LoadingProgress {
 }
 
 export type LeftSidebarTab = 'files' | 'explorer' | 'drc' | 'measure';
+export type PreferencesPane = 'General' | 'Appearance' | 'Snapping';
+export type CanvasTheme = 'dark' | 'light';
+
+export interface AlertDialogState {
+  title: string;
+  description: string;
+  actionLabel: string;
+  caution?: boolean;
+  onAction?: () => void;
+}
 
 function collectAllLayerKeys(
   lefFiles: LoadedLefFile[],
@@ -260,6 +270,26 @@ export interface ViewerContextValue {
   toast: ToastMessage | null;
   setToast: (toast: ToastMessage | null) => void;
 
+  canvasTheme: CanvasTheme;
+  setCanvasTheme: (theme: CanvasTheme) => void;
+  windowMaximized: boolean;
+  setWindowMaximized: (v: boolean) => void;
+  windowInactive: boolean;
+  setWindowInactive: (v: boolean) => void;
+  showPreferencesModal: boolean;
+  setShowPreferencesModal: (v: boolean) => void;
+  preferencesPane: PreferencesPane;
+  setPreferencesPane: (pane: PreferencesPane) => void;
+  showAboutModal: boolean;
+  setShowAboutModal: (v: boolean) => void;
+  showShortcutsModal: boolean;
+  setShowShortcutsModal: (v: boolean) => void;
+  showCommandPalette: boolean;
+  setShowCommandPalette: (v: boolean) => void;
+  alertDialog: AlertDialogState | null;
+  setAlertDialog: (alert: AlertDialogState | null) => void;
+  sheetContainerRef: React.MutableRefObject<HTMLDivElement | null>;
+
   scene: RenderScene;
   rendererRef: React.MutableRefObject<LayoutRenderer | null>;
   fitTrigger: number;
@@ -351,7 +381,18 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [fitTrigger, setFitTrigger] = useState(0);
 
+  const [canvasTheme, setCanvasTheme] = useState<CanvasTheme>('dark');
+  const [windowMaximized, setWindowMaximized] = useState(false);
+  const [windowInactive, setWindowInactive] = useState(false);
+  const [showPreferencesModal, setShowPreferencesModal] = useState(false);
+  const [preferencesPane, setPreferencesPane] = useState<PreferencesPane>('General');
+  const [showAboutModal, setShowAboutModal] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
+
   const rendererRef = useRef<LayoutRenderer | null>(null);
+  const sheetContainerRef = useRef<HTMLDivElement | null>(null);
 
   const requestFitToView = useCallback(() => {
     setFitTrigger((n) => n + 1);
@@ -393,7 +434,7 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (inputs.length === 0) return;
       setLoading({
         active: true,
-        stage: 'Parsing files...',
+        stage: 'Parsing files…',
         fileName: inputs[0].name,
         percent: 5,
       });
@@ -526,7 +567,7 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (files.length === 0) return;
       setLoading({
         active: true,
-        stage: 'Reading files...',
+        stage: 'Reading files…',
         fileName: files[0].name,
         percent: 2,
       });
@@ -595,7 +636,7 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       setLoading({
         active: true,
-        stage: `Loading ${suite.name}...`,
+        stage: `Loading ${suite.name}…`,
         fileName: suite.files[0]?.name ?? suite.name,
         percent: 5,
       });
@@ -669,7 +710,7 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     async (cellCount = 25000) => {
       setLoading({
         active: true,
-        stage: `Generating ${cellCount.toLocaleString()} cell benchmark...`,
+        stage: `Generating ${cellCount.toLocaleString()} cell benchmark…`,
         fileName: 'bench_25k.def',
         percent: 5,
       });
@@ -1071,6 +1112,25 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     loading,
     toast,
     setToast,
+    canvasTheme,
+    setCanvasTheme,
+    windowMaximized,
+    setWindowMaximized,
+    windowInactive,
+    setWindowInactive,
+    showPreferencesModal,
+    setShowPreferencesModal,
+    preferencesPane,
+    setPreferencesPane,
+    showAboutModal,
+    setShowAboutModal,
+    showShortcutsModal,
+    setShowShortcutsModal,
+    showCommandPalette,
+    setShowCommandPalette,
+    alertDialog,
+    setAlertDialog,
+    sheetContainerRef,
     scene,
     rendererRef,
     fitTrigger,

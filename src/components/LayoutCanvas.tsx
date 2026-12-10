@@ -13,7 +13,15 @@ import {
   type RendererStats,
   type SnapResult,
 } from '@lefdef/renderer';
-import { useViewerStore } from '../store/useViewerStore';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu';
+import { useCommandRegistry } from '@/commands/useCommandRegistry';
+import { useViewerStore } from '@/store/useViewerStore';
 
 export interface LayoutCanvasProps {
   onCursorWorldChange: (pt: [number, number] | null) => void;
@@ -30,6 +38,7 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
     fitTrigger,
     layerStyles,
     techPreset,
+    canvasTheme,
     tool,
     setTool,
     snapOptions,
@@ -61,9 +70,13 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
     measurements,
     addMeasurement,
     drcViolations,
+    drcRunning,
+    runBuiltInDrc,
     selectedDrcId,
     requestFitToView,
   } = useViewerStore();
+
+  const { exportSvg } = useCommandRegistry();
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const minimapRef = useRef<HTMLCanvasElement>(null);
@@ -84,6 +97,8 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
   }>({ mode: 'none', startX: 0, startY: 0, lastX: 0, lastY: 0, moved: false });
 
   const hoverThrottleRef = useRef<number>(0);
+
+  const canvasBgHex = canvasTheme === 'light' ? '#fafafa' : '#10151e';
 
   // Initialize LayoutRenderer once
   useEffect(() => {
@@ -150,7 +165,7 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
       showFlightlines,
       showDrc: drcViolations.length > 0,
       showMeasurements: true,
-      backgroundColor: '#020617',
+      backgroundColor: canvasBgHex,
       selectedComponents,
       selectedNets,
       selectedPins,
@@ -167,6 +182,7 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
     rendererRef,
     layerStyles,
     techPreset,
+    canvasBgHex,
     showRows,
     showTracks,
     showGCell,
@@ -194,9 +210,10 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
     activeSnap,
   ]);
 
-  // Keyboard shortcuts
+  // Canvas tool keyboard shortcuts (bare letter keys guarded away from editable fields & modifiers)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -253,7 +270,6 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const [sx, sy] = getLocalPos(e);
 
-    // Middle mouse button or Alt+drag always pans
     if (e.button === 1 || (e.button === 0 && (tool === 'select' || e.altKey))) {
       dragStateRef.current = {
         mode: 'pan',
@@ -348,7 +364,6 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
       setActiveSnap(null);
     }
 
-    // Throttle hover hit-testing for 60fps smoothness
     const now = performance.now();
     if (now - hoverThrottleRef.current > 45) {
       hoverThrottleRef.current = now;
@@ -372,7 +387,6 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
       }
       setRubberBandBox(null);
     } else if (drag.mode === 'pan' && !drag.moved && renderer && e.button === 0) {
-      // Single click: inspect & select
       const hit = renderer.hitTest(sx, sy);
       setInspectedObject(hit);
       if (hit) {
@@ -422,76 +436,96 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
         : 'cursor-grab active:cursor-grabbing';
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-slate-950">
-      <canvas
-        ref={canvasRef}
-        data-testid="layout-canvas"
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={() => {
-          onCursorWorldChange(null);
-          setHoverItem(null);
-          setHoverScreen(null);
-        }}
-        onWheel={handleWheel}
-        className={`w-full h-full block ${cursorClass}`}
-      />
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div className="relative w-full h-full overflow-hidden" style={{ backgroundColor: canvasBgHex }}>
+          <canvas
+            ref={canvasRef}
+            data-testid="layout-canvas"
+            onMouseDown={handleMouseDown}
+            onMouseMove={handleMouseMove}
+            onMouseUp={handleMouseUp}
+            onMouseLeave={() => {
+              onCursorWorldChange(null);
+              setHoverItem(null);
+              setHoverScreen(null);
+            }}
+            onWheel={handleWheel}
+            className={`w-full h-full block ${cursorClass}`}
+          />
 
-      {/* Active Measurement HUD */}
-      {activeMeasurement && activeMetrics && (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-slate-900/95 border border-amber-400/40 shadow-xl text-xs font-mono text-amber-200 flex items-center gap-3 pointer-events-none">
-          {activeMeasurement.kind === 'ruler' ? (
-            <>
-              <span>Dist: {formatMicrons(activeMetrics.euclidean)}</span>
-              <span className="text-slate-400">
-                dX: {formatMicrons(Math.abs(activeMetrics.dx))} dY:{' '}
-                {formatMicrons(Math.abs(activeMetrics.dy))}
-              </span>
-              <span className="text-cyan-300">Manh: {formatMicrons(activeMetrics.manhattan)}</span>
-            </>
-          ) : (
-            <>
-              <span>
-                {formatMicrons(Math.abs(activeMetrics.dx))} ×{' '}
-                {formatMicrons(Math.abs(activeMetrics.dy))}
-              </span>
-              <span className="text-cyan-300">Area: {activeMetrics.area.toFixed(3)} um²</span>
-            </>
+          {/* Yosemite Translucent Dark HUD Panel for active ruler (HIG pp. 148-149) */}
+          {activeMeasurement && activeMetrics && (
+            <div className="vibrant-dark absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1.5 rounded-[5px] text-[11px] font-mono tabular-nums flex items-center gap-3 pointer-events-none">
+              {activeMeasurement.kind === 'ruler' ? (
+                <>
+                  <span>Dist: {formatMicrons(activeMetrics.euclidean)}</span>
+                  <span className="opacity-75">
+                    dX: {formatMicrons(Math.abs(activeMetrics.dx))} · dY:{' '}
+                    {formatMicrons(Math.abs(activeMetrics.dy))}
+                  </span>
+                  <span className="text-[#7CC4FF]">Manh: {formatMicrons(activeMetrics.manhattan)}</span>
+                </>
+              ) : (
+                <>
+                  <span>
+                    {formatMicrons(Math.abs(activeMetrics.dx))} ×{' '}
+                    {formatMicrons(Math.abs(activeMetrics.dy))}
+                  </span>
+                  <span className="text-[#7CC4FF]">Area: {activeMetrics.area.toFixed(3)} um²</span>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Hover Translucent Dark HUD Tooltip */}
+          {hoverItem && hoverScreen && tool === 'select' && (
+            <div
+              style={{
+                left: Math.min(hoverScreen[0] + 14, (canvasRef.current?.clientWidth ?? 800) - 240),
+                top: Math.max(8, hoverScreen[1] - 12),
+              }}
+              className="vibrant-dark absolute z-20 pointer-events-none max-w-[240px] rounded-[5px] px-2.5 py-1.5 text-[11px] font-mono tabular-nums"
+            >
+              <div className="text-[#7CC4FF] font-semibold truncate">{hoverItem.name}</div>
+              <div className="opacity-80 flex flex-wrap gap-x-2 text-[10px]">
+                <span className="uppercase">{hoverItem.kind}</span>
+                {hoverItem.macroName && <span>macro: {hoverItem.macroName}</span>}
+                {hoverItem.netName && <span>net: {hoverItem.netName}</span>}
+                {hoverItem.layer && <span>layer: {hoverItem.layer}</span>}
+              </div>
+            </div>
+          )}
+
+          {/* Overview Minimap HUD */}
+          {showMinimap && (
+            <div className="vibrant-dark absolute bottom-3 right-3 z-20 rounded-[5px] overflow-hidden">
+              <canvas
+                ref={minimapRef}
+                width={168}
+                height={118}
+                className="w-[168px] h-[118px] block pointer-events-none"
+              />
+            </div>
           )}
         </div>
-      )}
+      </ContextMenuTrigger>
 
-      {/* Hover Tooltip */}
-      {hoverItem && hoverScreen && tool === 'select' && (
-        <div
-          style={{
-            left: Math.min(hoverScreen[0] + 14, (canvasRef.current?.clientWidth ?? 800) - 240),
-            top: Math.max(8, hoverScreen[1] - 12),
-          }}
-          className="absolute z-20 pointer-events-none max-w-[240px] rounded-lg bg-slate-900/95 border border-slate-700 px-2.5 py-1.5 shadow-xl text-[11px] font-mono text-slate-200"
-        >
-          <div className="text-cyan-300 font-semibold truncate">{hoverItem.name}</div>
-          <div className="text-slate-400 flex flex-wrap gap-x-2">
-            <span className="uppercase">{hoverItem.kind}</span>
-            {hoverItem.macroName && <span>macro: {hoverItem.macroName}</span>}
-            {hoverItem.netName && <span>net: {hoverItem.netName}</span>}
-            {hoverItem.layer && <span>layer: {hoverItem.layer}</span>}
-          </div>
-        </div>
-      )}
-
-      {/* Minimap */}
-      {showMinimap && (
-        <div className="absolute bottom-3 right-3 z-20 rounded-xl overflow-hidden border border-slate-700/90 bg-slate-950/90 shadow-2xl">
-          <canvas
-            ref={minimapRef}
-            width={168}
-            height={118}
-            className="w-[168px] h-[118px] block pointer-events-none"
-          />
-        </div>
-      )}
-    </div>
+      {/* Yosemite Contextual Menu (zero title header, zero shortcut glyphs per HIG pp. 73, 109-110) */}
+      <ContextMenuContent>
+        <ContextMenuItem onClick={requestFitToView}>Zoom to Fit</ContextMenuItem>
+        <ContextMenuItem onClick={() => rendererRef.current?.zoomIn()}>Zoom In</ContextMenuItem>
+        <ContextMenuItem onClick={() => rendererRef.current?.zoomOut()}>Zoom Out</ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem onClick={() => setTool('select')}>Select and Pan</ContextMenuItem>
+        <ContextMenuItem onClick={() => setTool('ruler')}>Distance Ruler</ContextMenuItem>
+        <ContextMenuItem onClick={() => setTool('area')}>Area Measurement</ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem disabled={drcRunning} onClick={() => void runBuiltInDrc()}>
+          Run Design Rule Check
+        </ContextMenuItem>
+        <ContextMenuItem onClick={exportSvg}>Export Vector SVG</ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 };

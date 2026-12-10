@@ -8,6 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
+      '@': path.resolve(__dirname, 'src'),
       '@lefdef/core': path.resolve(__dirname, 'packages/core/src/index.ts'),
       '@lefdef/parser': path.resolve(__dirname, 'packages/parser/src/index.ts'),
       '@lefdef/drc': path.resolve(__dirname, 'packages/drc/src/index.ts'),
