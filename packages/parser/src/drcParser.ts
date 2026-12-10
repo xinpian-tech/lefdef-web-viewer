@@ -236,8 +236,18 @@ function parseKLayoutLyrdb(content: string): DrcViolation[] {
   return violations;
 }
 
+function toFiniteNumber(value: unknown, fallback = 0): number {
+  const n = Number(value ?? fallback);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 function parseDrcJson(content: string): DrcViolation[] {
-  const parsed = JSON.parse(content) as unknown;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content) as unknown;
+  } catch {
+    return [];
+  }
   const list = Array.isArray(parsed)
     ? parsed
     : parsed && typeof parsed === 'object' && Array.isArray((parsed as { violations?: unknown }).violations)
@@ -249,11 +259,15 @@ function parseDrcJson(content: string): DrcViolation[] {
     const item = list[i] as Record<string, unknown>;
     if (!item || typeof item !== 'object') continue;
     const rawBbox = item.bbox as Partial<BBox> | undefined;
+    const x1 = toFiniteNumber(rawBbox?.minX, 0);
+    const y1 = toFiniteNumber(rawBbox?.minY, 0);
+    const x2 = toFiniteNumber(rawBbox?.maxX, 0);
+    const y2 = toFiniteNumber(rawBbox?.maxY, 0);
     const bbox: BBox = {
-      minX: Number(rawBbox?.minX ?? 0),
-      minY: Number(rawBbox?.minY ?? 0),
-      maxX: Number(rawBbox?.maxX ?? 0),
-      maxY: Number(rawBbox?.maxY ?? 0),
+      minX: Math.min(x1, x2),
+      minY: Math.min(y1, y2),
+      maxX: Math.max(x1, x2),
+      maxY: Math.max(y1, y2),
     };
     const rawRule = typeof item.rule === 'string' ? item.rule : typeof item.type === 'string' ? item.type : 'EXTERNAL';
     const severity: DrcSeverity = item.severity === 'warning' ? 'warning' : 'error';
@@ -268,8 +282,12 @@ function parseDrcJson(content: string): DrcViolation[] {
       ...(layer ? { layer } : {}),
       message,
       bbox,
-      ...(typeof item.measured === 'number' ? { measured: item.measured } : {}),
-      ...(typeof item.required === 'number' ? { required: item.required } : {}),
+      ...(typeof item.measured === 'number' && Number.isFinite(item.measured)
+        ? { measured: item.measured }
+        : {}),
+      ...(typeof item.required === 'number' && Number.isFinite(item.required)
+        ? { required: item.required }
+        : {}),
       objects,
     });
   }

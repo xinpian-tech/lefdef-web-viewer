@@ -49,7 +49,7 @@
             version = "1.0.0";
             src = pkgs.lib.cleanSource ./.;
 
-            npmDepsHash = "sha256-otDqp2s5vU05Glz6BDmGJlEcEeRjTme18glfw9uz3R4=";
+            npmDepsHash = "sha256-Q0J4iw/kPVE0o8Uj9/KubVi3LkZuPnEV/7fh5SZ60Wc=";
 
             nativeBuildInputs = [ pkgs.esbuild ];
 

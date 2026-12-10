@@ -529,8 +529,8 @@ export function runDrc(options: RunDrcOptions): DrcViolation[] {
     const lefVia = defVia ? undefined : lefViaMap.get(viaName);
     if (!defVia && !lefVia) return;
 
-    const cols = Math.max(1, numX);
-    const rows = Math.max(1, numY);
+    const cols = Math.min(256, Math.max(1, Number.isFinite(numX) ? Math.floor(numX) : 1));
+    const rows = Math.min(256, Math.max(1, Number.isFinite(numY) ? Math.floor(numY) : 1));
     const sx = stepX / dbu;
     const sy = stepY / dbu;
 

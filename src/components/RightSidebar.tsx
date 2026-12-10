@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import React, { useMemo } from 'react';
-import { Eye, EyeOff, SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import type { LayerFillMode, LayerStyle } from '@lefdef/core';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -96,7 +96,7 @@ export const RightSidebar: React.FC = () => {
   return (
     <aside
       aria-label="Layers and inspector"
-      className="osx-inspector w-[260px] shrink-0 flex flex-col h-full select-none z-20"
+      className="osx-inspector w-[260px] shrink-0 flex flex-col h-full select-none z-20 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30 max-md:w-[min(272px,84vw)] max-md:shadow-2xl"
     >
       {/* Inspector Header + Bulk Controls */}
       <div className="px-3 py-2 border-b border-[rgba(0,0,0,0.12)] flex items-center justify-between bg-[#ECECEC]">
@@ -251,19 +251,6 @@ export const RightSidebar: React.FC = () => {
                           </div>
                         </PopoverContent>
                       </Popover>
-
-                      <button
-                        type="button"
-                        aria-label={layer.visible ? `Hide ${layer.key}` : `Show ${layer.key}`}
-                        onClick={() => toggleLayer(layer.key)}
-                        className="p-0.5 text-[rgba(0,0,0,0.52)] hover:text-black cursor-default"
-                      >
-                        {layer.visible ? (
-                          <Eye className="w-3.5 h-3.5 text-[#0A64FF]" />
-                        ) : (
-                          <EyeOff className="w-3.5 h-3.5 text-[rgba(0,0,0,0.32)]" />
-                        )}
-                      </button>
                     </div>
                   </div>
                 ))}

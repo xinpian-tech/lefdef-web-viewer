@@ -194,6 +194,7 @@
 
 .hig-webapp {
   height: 100vh;
+  height: 100dvh;
   width: 100vw;
   display: flex;
   flex-direction: column;
@@ -209,6 +210,42 @@
   backdrop-filter: var(--hig-vibrancy-in-window-filter);
   border-bottom: 1px solid var(--hig-toolbar-border-bottom);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+/* Yosemite Web Document Tab Bar (Recent Designs & Libraries) */
+.hig-tabbar {
+  height: 28px;
+  background: linear-gradient(180deg, #DCDCE0 0%, #D2D2D7 100%);
+  border-bottom: 1px solid var(--hig-toolbar-border-bottom);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.05);
+}
+
+.hig-tab {
+  height: 100%;
+  border-right: 1px solid rgba(0, 0, 0, 0.12);
+  color: rgba(0, 0, 0, 0.64);
+  transition:
+    background-color var(--hig-duration-fast) var(--hig-ease-standard),
+    color var(--hig-duration-fast) var(--hig-ease-standard);
+}
+
+.hig-tab:hover {
+  background: rgba(255, 255, 255, 0.36);
+  color: rgba(0, 0, 0, 0.85);
+}
+
+.hig-tab[data-active="true"] {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F3F4F6 100%);
+  color: var(--hig-label-primary);
+  box-shadow: inset 0 2px 0 var(--hig-accent);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Left Navigator Sidebar */
@@ -320,6 +357,19 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background: #EFEFEF;
+  }
+
+  .hig-tabbar {
+    background: #DCDCE0;
+    border-bottom-color: #595959;
+  }
+
+  .hig-tab {
+    border-right-color: #595959;
+  }
+
+  .hig-tab[data-active="true"] {
+    background: #FFFFFF;
   }
 }
 

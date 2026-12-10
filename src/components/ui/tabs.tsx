@@ -38,7 +38,7 @@ const TabsTrigger = React.forwardRef<
       'inline-flex items-center justify-center border-r border-[rgba(0,0,0,0.14)] last:border-r-0 font-normal text-[rgba(0,0,0,0.82)] transition-colors outline-none cursor-default focus-visible:shadow-[inset_0_0_0_2px_var(--hig-accent)] disabled:opacity-40 disabled:pointer-events-none',
       variant === 'toolbar'
         ? 'h-full px-2.5 text-[12px] data-[state=active]:bg-[#6E6E6E] data-[state=active]:text-white'
-        : 'h-full px-2 text-[11px] flex-1 data-[state=active]:bg-[#6E6E6E] data-[state=active]:text-white',
+        : 'h-full px-1 text-[11px] flex-1 min-w-0 whitespace-nowrap overflow-hidden gap-1 data-[state=active]:bg-[#6E6E6E] data-[state=active]:text-white',
       className,
     )}
     {...props}

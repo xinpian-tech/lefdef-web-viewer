@@ -192,6 +192,14 @@ function parseViaEntry(tokens: readonly string[]): DefVia | null {
       }
       const layerName = tokens[i];
       i += 1;
+      // DEF 5.8 standard syntax: + RECT layerName [+ MASK maskNum | MASK maskNum] ( xl yl ) ( xh yh )
+      if (tokens[i] === '+' && tokens[i + 1]?.toUpperCase() === 'MASK') {
+        mask = parseNum(tokens[i + 2]);
+        i += 3;
+      } else if (tokens[i]?.toUpperCase() === 'MASK') {
+        mask = parseNum(tokens[i + 1]);
+        i += 2;
+      }
       const rect = readRectParens(tokens, i);
       if (layerName && rect) {
         const layerObj = getOrCreateLayer(layerName, mask);
@@ -213,6 +221,14 @@ function parseViaEntry(tokens: readonly string[]): DefVia | null {
       }
       const layerName = tokens[i];
       i += 1;
+      // DEF 5.8 standard syntax: + POLYGON layerName [+ MASK maskNum | MASK maskNum] ( x1 y1 ) ...
+      if (tokens[i] === '+' && tokens[i + 1]?.toUpperCase() === 'MASK') {
+        mask = parseNum(tokens[i + 2]);
+        i += 3;
+      } else if (tokens[i]?.toUpperCase() === 'MASK') {
+        mask = parseNum(tokens[i + 1]);
+        i += 2;
+      }
       const poly = readPolygonParens(tokens, i);
       if (layerName && poly.points.length >= 3) {
         const layerObj = getOrCreateLayer(layerName, mask);
@@ -1041,7 +1057,10 @@ function parseSpecialNetEntry(tokens: readonly string[]): DefSpecialNet | null {
       const layerName = tokens[i];
       i += 1;
       let mask: number | undefined;
-      if (tokens[i]?.toUpperCase() === 'MASK') {
+      if (tokens[i] === '+' && tokens[i + 1]?.toUpperCase() === 'MASK') {
+        mask = parseNum(tokens[i + 2]);
+        i += 3;
+      } else if (tokens[i]?.toUpperCase() === 'MASK') {
         mask = parseNum(tokens[i + 1]);
         i += 2;
       }
@@ -1061,7 +1080,10 @@ function parseSpecialNetEntry(tokens: readonly string[]): DefSpecialNet | null {
       const layerName = tokens[i];
       i += 1;
       let mask: number | undefined;
-      if (tokens[i]?.toUpperCase() === 'MASK') {
+      if (tokens[i] === '+' && tokens[i + 1]?.toUpperCase() === 'MASK') {
+        mask = parseNum(tokens[i + 2]);
+        i += 3;
+      } else if (tokens[i]?.toUpperCase() === 'MASK') {
         mask = parseNum(tokens[i + 1]);
         i += 2;
       }

@@ -15,5 +15,12 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['packages/**/tests/**/*.test.ts', 'src/**/*.test.ts'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'json-summary'],
+      reportsDirectory: './coverage',
+      include: ['packages/*/src/**/*.ts', 'src/store/tabHelpers.ts'],
+      exclude: ['**/*.test.ts', '**/index.ts'],
+    },
   },
 });

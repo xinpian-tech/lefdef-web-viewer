@@ -13,7 +13,8 @@ export interface StatusBarProps {
  * OS X Yosemite Bottom Status Bar (22px height, 11px Small Helvetica Neue + Menlo tabular-nums).
  */
 export const StatusBar: React.FC<StatusBarProps> = ({ cursorWorld, stats }) => {
-  const { scene, tool, snapOptions, mode, drcViolations, measurements } = useViewerStore();
+  const { lefFiles, defFile, scene, tool, snapOptions, mode } = useViewerStore();
+  const hasContent = lefFiles.length > 0 || defFile !== null;
   const dbu = scene.dbuPerMicron || 1000;
 
   const toolHints: Record<string, string> = {
@@ -24,30 +25,32 @@ export const StatusBar: React.FC<StatusBarProps> = ({ cursorWorld, stats }) => {
   };
 
   return (
-    <footer className="osx-statusbar shrink-0 px-3 flex items-center justify-between text-[11px] leading-[22px] text-[rgba(0,0,0,0.72)] select-none tabular-nums">
-      <div className="flex items-center gap-4 min-w-0">
-        <span className="font-medium text-[rgba(0,0,0,0.85)] flex items-center gap-1.5">
+    <footer className="osx-statusbar shrink-0 px-2.5 sm:px-3 flex items-center justify-between gap-2 text-[11px] leading-[22px] text-[rgba(0,0,0,0.72)] select-none tabular-nums overflow-hidden">
+      <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
+        <span className="font-medium text-[rgba(0,0,0,0.85)] flex items-center gap-1.5 shrink-0">
           <span className="w-1.5 h-1.5 rounded-full bg-[#0A64FF]" />
-          {mode === 'def' ? `DEF: ${scene.designName || 'untitled'}` : 'LEF Gallery'}
+          {!hasContent ? 'Dashboard' : mode === 'def' ? 'DEF Layout' : 'LEF Gallery'}
         </span>
 
         {cursorWorld ? (
           <span
             data-testid="status-coords"
-            className="font-mono text-[10px] text-[rgba(0,0,0,0.85)]"
+            className="font-mono text-[10px] text-[rgba(0,0,0,0.85)] truncate"
           >
             X: {cursorWorld[0].toFixed(3)} um ({Math.round(cursorWorld[0] * dbu)}) &nbsp; Y:{' '}
             {cursorWorld[1].toFixed(3)} um ({Math.round(cursorWorld[1] * dbu)})
           </span>
         ) : (
-          <span className="font-mono text-[10px] text-[rgba(0,0,0,0.45)]">X: — &nbsp; Y: —</span>
+          <span className="font-mono text-[10px] text-[rgba(0,0,0,0.45)] shrink-0">
+            X: — &nbsp; Y: —
+          </span>
         )}
 
-        <span className="hidden md:inline font-mono text-[10px] text-[rgba(0,0,0,0.62)]">
+        <span className="hidden md:inline font-mono text-[10px] text-[rgba(0,0,0,0.62)] shrink-0">
           Zoom: {stats.zoom.toFixed(2)} px/um
         </span>
 
-        <span className="hidden lg:inline font-mono text-[10px] text-[rgba(0,0,0,0.52)]">
+        <span className="hidden lg:inline font-mono text-[10px] text-[rgba(0,0,0,0.52)] shrink-0">
           LOD T{stats.lodTier} · {stats.visiblePrimitives.toLocaleString()} prims ·{' '}
           {stats.lastFrameMs.toFixed(1)} ms
         </span>
@@ -57,16 +60,6 @@ export const StatusBar: React.FC<StatusBarProps> = ({ cursorWorld, stats }) => {
         {snapOptions.enabled && (
           <span className="font-mono text-[10px] text-[#0A64FF] hidden sm:inline">
             SNAP{snapOptions.ortho ? '+ORTHO' : ''}
-          </span>
-        )}
-        {drcViolations.length > 0 && (
-          <span className="font-mono text-[10px] font-semibold text-[#D93025]">
-            DRC: {drcViolations.length}
-          </span>
-        )}
-        {measurements.length > 0 && (
-          <span className="font-mono text-[10px] text-[rgba(0,0,0,0.72)]">
-            Rulers: {measurements.length}
           </span>
         )}
         <span className="hidden xl:inline text-[11px] text-[rgba(0,0,0,0.52)]">

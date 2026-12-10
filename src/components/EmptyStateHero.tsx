@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import React, { useRef } from 'react';
-import { Cpu, Layers, ShieldAlert } from 'lucide-react';
+import { Cpu, Gauge, Layers, ShieldAlert } from 'lucide-react';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -12,10 +12,35 @@ export const EmptyStateHero: React.FC = () => {
   const { ingestBrowserFiles, loadSampleSuite, loadLargeBenchmark } = useViewerStore();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const sampleCards = [
+    ...SAMPLE_SUITES.map((suite) => ({
+      id: suite.id,
+      name: suite.name,
+      description: suite.description,
+      tags: suite.tags,
+      icon:
+        suite.id === 'drc_showcase'
+          ? ShieldAlert
+          : suite.id === 'mixed_signal_soc'
+            ? Layers
+            : Cpu,
+      onSelect: () => void loadSampleSuite(suite.id),
+    })),
+    {
+      id: 'benchmark_25k',
+      name: '25,000-Cell Stress Benchmark',
+      description:
+        'Procedural 25,000-instance floorplan with power stripes and 2,500 routed nets for spatial culling and 60 FPS LOD verification.',
+      tags: ['25k Cells', '2.5k Nets', 'Spatial Index', '60 FPS LOD'],
+      icon: Gauge,
+      onSelect: () => void loadLargeBenchmark(25000),
+    },
+  ];
+
   return (
     <div
       data-testid="empty-state-hero"
-      className="h-full w-full flex items-center justify-center p-6 overflow-y-auto bg-[#F8F8F8]"
+      className="h-full w-full flex flex-col items-center justify-start sm:justify-center p-3.5 sm:p-6 overflow-y-auto bg-[#F8F8F8]"
     >
       <div className="max-w-3xl w-full flex flex-col gap-5">
         {/* Document Drop Area */}
@@ -30,7 +55,7 @@ export const EmptyStateHero: React.FC = () => {
           onDrop={(e) => {
             e.currentTarget.removeAttribute('data-drop-active');
           }}
-          className="osx-drop-ring rounded-[6px] border border-[rgba(0,0,0,0.14)] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] p-7 text-center flex flex-col items-center"
+          className="osx-drop-ring rounded-[6px] border border-[rgba(0,0,0,0.14)] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] p-4 sm:p-7 text-center flex flex-col items-center"
         >
           <input
             ref={fileInputRef}
@@ -80,36 +105,21 @@ export const EmptyStateHero: React.FC = () => {
           </div>
         </div>
 
-        {/* Quick-Start Sample Designs */}
+        {/* Front-Page Sample Designs (including 25k-Cell Benchmark as a standard card) */}
         <div className="flex flex-col gap-2.5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[11px] font-semibold text-[rgba(0,0,0,0.62)] uppercase tracking-[0.03em]">
-              Sample Designs
-            </h2>
-            <Button
-              variant="secondary"
-              size="small"
-              data-testid="load-25k-benchmark-btn"
-              onClick={() => void loadLargeBenchmark(25000)}
-            >
-              25k-Cell Benchmark
-            </Button>
-          </div>
+          <h2 className="text-[11px] font-semibold text-[rgba(0,0,0,0.62)] uppercase tracking-[0.03em]">
+            Sample Designs
+          </h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {SAMPLE_SUITES.map((suite) => {
-              const Icon =
-                suite.id === 'drc_showcase'
-                  ? ShieldAlert
-                  : suite.id === 'mixed_signal_soc'
-                    ? Layers
-                    : Cpu;
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {sampleCards.map((suite) => {
+              const Icon = suite.icon;
               return (
                 <button
                   key={suite.id}
                   type="button"
                   data-testid={`sample-${suite.id}`}
-                  onClick={() => void loadSampleSuite(suite.id)}
+                  onClick={suite.onSelect}
                   className="text-left rounded-[5px] bg-white hover:bg-[#F5F8FF] border border-[rgba(0,0,0,0.14)] hover:border-[#0A64FF]/60 p-3.5 transition-colors flex flex-col gap-1.5 shadow-[0_1px_1px_rgba(0,0,0,0.03)] focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--hig-focus-ring)]"
                 >
                   <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[rgba(0,0,0,0.85)]">

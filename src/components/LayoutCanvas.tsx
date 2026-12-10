@@ -36,6 +36,7 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
     scene,
     rendererRef,
     fitTrigger,
+    restoreCamera,
     layerStyles,
     techPreset,
     canvasTheme,
@@ -96,6 +97,16 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
     moved: boolean;
   }>({ mode: 'none', startX: 0, startY: 0, lastX: 0, lastY: 0, moved: false });
 
+  const touchStateRef = useRef<{
+    mode: 'none' | 'pan' | 'zoom-box' | 'pinch';
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastY: number;
+    lastDist: number;
+    moved: boolean;
+  }>({ mode: 'none', startX: 0, startY: 0, lastX: 0, lastY: 0, lastDist: 0, moved: false });
+
   const hoverThrottleRef = useRef<number>(0);
 
   const canvasBgHex = canvasTheme === 'light' ? '#fafafa' : '#10151e';
@@ -140,6 +151,13 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
       rendererRef.current?.fitToView();
     }
   }, [fitTrigger, rendererRef]);
+
+  // Restore saved camera position when switching back to a tab
+  useEffect(() => {
+    if (restoreCamera && rendererRef.current) {
+      rendererRef.current.setCamera(restoreCamera.camera);
+    }
+  }, [restoreCamera, rendererRef]);
 
   // Sync RenderOptions
   useEffect(() => {
@@ -251,6 +269,14 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
     return [e.clientX - rect.left, e.clientY - rect.top];
   };
 
+  const getTouchLocalPos = (
+    touch: React.Touch,
+    el: HTMLCanvasElement,
+  ): [number, number] => {
+    const rect = el.getBoundingClientRect();
+    return [touch.clientX - rect.left, touch.clientY - rect.top];
+  };
+
   const resolveSnapPoint = (sx: number, sy: number, shiftKey: boolean): SnapResult => {
     const renderer = rendererRef.current;
     if (!renderer) {
@@ -265,6 +291,71 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
       { ...snapOptions, ortho: snapOptions.ortho || shiftKey },
       activeMeasurement?.start,
     );
+  };
+
+  const handleMeasurementTap = (sx: number, sy: number, shiftKey: boolean) => {
+    const snap = resolveSnapPoint(sx, sy, shiftKey);
+    if (!activeMeasurement) {
+      setActiveMeasurement({
+        id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        kind: tool === 'area' ? 'area' : 'ruler',
+        start: snap.point,
+        end: snap.point,
+        visible: true,
+      });
+    } else {
+      const finalized: Measurement = {
+        ...activeMeasurement,
+        end: snap.point,
+      };
+      addMeasurement(finalized);
+      setActiveMeasurement(null);
+      setActiveSnap(null);
+    }
+  };
+
+  const inspectAndSelectAt = (sx: number, sy: number) => {
+    const renderer = rendererRef.current;
+    if (!renderer) return;
+    const hit = renderer.hitTest(sx, sy);
+    setInspectedObject(hit);
+    if (hit) {
+      if (hit.kind === 'component') {
+        toggleSelectedComponent(hit.name);
+      } else if (hit.kind === 'defPin') {
+        toggleSelectedPin(hit.name);
+      } else if (hit.kind === 'segment' || hit.kind === 'routeRect' || hit.kind === 'via') {
+        if (hit.netName) toggleSelectedNet(hit.netName);
+      } else if (hit.kind === 'macro') {
+        toggleSelectedCell(hit.name);
+      }
+    }
+  };
+
+  const updateZoomBox = (startX: number, startY: number, sx: number, sy: number) => {
+    const renderer = rendererRef.current;
+    if (!renderer) return;
+    const p1 = renderer.screenToWorld(startX, startY);
+    const p2 = renderer.screenToWorld(sx, sy);
+    setRubberBandBox({
+      minX: Math.min(p1[0], p2[0]),
+      minY: Math.min(p1[1], p2[1]),
+      maxX: Math.max(p1[0], p2[0]),
+      maxY: Math.max(p1[1], p2[1]),
+    });
+  };
+
+  const commitZoomBox = () => {
+    const renderer = rendererRef.current;
+    if (
+      renderer &&
+      rubberBandBox &&
+      rubberBandBox.maxX - rubberBandBox.minX > 1e-4 &&
+      rubberBandBox.maxY - rubberBandBox.minY > 1e-4
+    ) {
+      renderer.focusBBox(rubberBandBox, 0.95);
+    }
+    setRubberBandBox(null);
   };
 
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -295,23 +386,7 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
     }
 
     if (e.button === 0 && (tool === 'ruler' || tool === 'area')) {
-      const snap = resolveSnapPoint(sx, sy, e.shiftKey);
-      if (!activeMeasurement) {
-        setActiveMeasurement({
-          id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          kind: tool === 'area' ? 'area' : 'ruler',
-          start: snap.point,
-          end: snap.point,
-          visible: true,
-        });
-      } else {
-        const finalized: Measurement = {
-          ...activeMeasurement,
-          end: snap.point,
-        };
-        addMeasurement(finalized);
-        setActiveMeasurement(null);
-      }
+      handleMeasurementTap(sx, sy, e.shiftKey);
     }
   };
 
@@ -342,14 +417,7 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
       if (Math.hypot(sx - drag.startX, sy - drag.startY) > 4) {
         drag.moved = true;
       }
-      const p1 = renderer.screenToWorld(drag.startX, drag.startY);
-      const p2 = renderer.screenToWorld(sx, sy);
-      setRubberBandBox({
-        minX: Math.min(p1[0], p2[0]),
-        minY: Math.min(p1[1], p2[1]),
-        maxX: Math.max(p1[0], p2[0]),
-        maxY: Math.max(p1[1], p2[1]),
-      });
+      updateZoomBox(drag.startX, drag.startY, sx, sy);
       return;
     }
 
@@ -374,32 +442,13 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
   };
 
   const handleMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const renderer = rendererRef.current;
     const drag = dragStateRef.current;
     const [sx, sy] = getLocalPos(e);
 
-    if (drag.mode === 'zoom-box' && drag.moved && renderer && rubberBandBox) {
-      if (
-        rubberBandBox.maxX - rubberBandBox.minX > 1e-4 &&
-        rubberBandBox.maxY - rubberBandBox.minY > 1e-4
-      ) {
-        renderer.focusBBox(rubberBandBox, 0.95);
-      }
-      setRubberBandBox(null);
-    } else if (drag.mode === 'pan' && !drag.moved && renderer && e.button === 0) {
-      const hit = renderer.hitTest(sx, sy);
-      setInspectedObject(hit);
-      if (hit) {
-        if (hit.kind === 'component') {
-          toggleSelectedComponent(hit.name);
-        } else if (hit.kind === 'defPin') {
-          toggleSelectedPin(hit.name);
-        } else if (hit.kind === 'segment' || hit.kind === 'routeRect' || hit.kind === 'via') {
-          if (hit.netName) toggleSelectedNet(hit.netName);
-        } else if (hit.kind === 'macro') {
-          toggleSelectedCell(hit.name);
-        }
-      }
+    if (drag.mode === 'zoom-box' && drag.moved) {
+      commitZoomBox();
+    } else if (drag.mode === 'pan' && !drag.moved && e.button === 0) {
+      inspectAndSelectAt(sx, sy);
     }
 
     dragStateRef.current = {
@@ -408,6 +457,159 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
       startY: 0,
       lastX: 0,
       lastY: 0,
+      moved: false,
+    };
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    const renderer = rendererRef.current;
+    if (!renderer) return;
+
+    if (e.touches.length === 2) {
+      const [x1, y1] = getTouchLocalPos(e.touches[0], e.currentTarget);
+      const [x2, y2] = getTouchLocalPos(e.touches[1], e.currentTarget);
+      const midX = (x1 + x2) / 2;
+      const midY = (y1 + y2) / 2;
+      const dist = Math.max(1, Math.hypot(x2 - x1, y2 - y1));
+      setRubberBandBox(null);
+      touchStateRef.current = {
+        mode: 'pinch',
+        startX: midX,
+        startY: midY,
+        lastX: midX,
+        lastY: midY,
+        lastDist: dist,
+        moved: true,
+      };
+      return;
+    }
+
+    if (e.touches.length === 1) {
+      const [sx, sy] = getTouchLocalPos(e.touches[0], e.currentTarget);
+      onCursorWorldChange(renderer.screenToWorld(sx, sy));
+      touchStateRef.current = {
+        mode: tool === 'zoom-box' ? 'zoom-box' : 'pan',
+        startX: sx,
+        startY: sy,
+        lastX: sx,
+        lastY: sy,
+        lastDist: 0,
+        moved: false,
+      };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    const renderer = rendererRef.current;
+    if (!renderer) return;
+    const ts = touchStateRef.current;
+
+    if (e.touches.length === 2) {
+      const [x1, y1] = getTouchLocalPos(e.touches[0], e.currentTarget);
+      const [x2, y2] = getTouchLocalPos(e.touches[1], e.currentTarget);
+      const midX = (x1 + x2) / 2;
+      const midY = (y1 + y2) / 2;
+      const dist = Math.max(1, Math.hypot(x2 - x1, y2 - y1));
+
+      if (ts.mode !== 'pinch') {
+        touchStateRef.current = {
+          mode: 'pinch',
+          startX: midX,
+          startY: midY,
+          lastX: midX,
+          lastY: midY,
+          lastDist: dist,
+          moved: true,
+        };
+        return;
+      }
+
+      const dx = midX - ts.lastX;
+      const dy = midY - ts.lastY;
+      const factor = dist / Math.max(1, ts.lastDist);
+      const canvas = canvasRef.current;
+      const w = canvas?.clientWidth || 800;
+      const h = canvas?.clientHeight || 600;
+
+      let cam = renderer.getCamera();
+      if (dx !== 0 || dy !== 0) {
+        cam = panByScreenDelta(cam, dx, dy);
+      }
+      if (Math.abs(factor - 1) > 1e-4) {
+        cam = zoomAtScreenPoint(cam, midX, midY, factor, w, h);
+      }
+      renderer.setCamera(cam);
+
+      ts.lastX = midX;
+      ts.lastY = midY;
+      ts.lastDist = dist;
+      return;
+    }
+
+    if (e.touches.length === 1 && (ts.mode === 'pan' || ts.mode === 'zoom-box')) {
+      const [sx, sy] = getTouchLocalPos(e.touches[0], e.currentTarget);
+      onCursorWorldChange(renderer.screenToWorld(sx, sy));
+
+      if (!ts.moved && Math.hypot(sx - ts.startX, sy - ts.startY) > 6) {
+        ts.moved = true;
+      }
+
+      if (ts.mode === 'zoom-box') {
+        ts.lastX = sx;
+        ts.lastY = sy;
+        if (ts.moved) {
+          updateZoomBox(ts.startX, ts.startY, sx, sy);
+        }
+        return;
+      }
+
+      if (ts.moved) {
+        const dx = sx - ts.lastX;
+        const dy = sy - ts.lastY;
+        ts.lastX = sx;
+        ts.lastY = sy;
+        renderer.setCamera(panByScreenDelta(renderer.getCamera(), dx, dy));
+      }
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    const ts = touchStateRef.current;
+
+    if (e.touches.length === 1 && ts.mode === 'pinch') {
+      const [sx, sy] = getTouchLocalPos(e.touches[0], e.currentTarget);
+      touchStateRef.current = {
+        mode: 'pan',
+        startX: sx,
+        startY: sy,
+        lastX: sx,
+        lastY: sy,
+        lastDist: 0,
+        moved: true,
+      };
+      return;
+    }
+
+    if (e.touches.length > 0) return;
+
+    if (ts.mode === 'zoom-box' && ts.moved) {
+      commitZoomBox();
+    } else if (!ts.moved && (ts.mode === 'pan' || ts.mode === 'zoom-box')) {
+      if (tool === 'ruler' || tool === 'area') {
+        handleMeasurementTap(ts.lastX, ts.lastY, false);
+      } else {
+        inspectAndSelectAt(ts.lastX, ts.lastY);
+      }
+    }
+
+    onCursorWorldChange(null);
+    touchStateRef.current = {
+      mode: 'none',
+      startX: 0,
+      startY: 0,
+      lastX: 0,
+      lastY: 0,
+      lastDist: 0,
       moved: false,
     };
   };
@@ -450,8 +652,12 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
               setHoverItem(null);
               setHoverScreen(null);
             }}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            onTouchCancel={handleTouchEnd}
             onWheel={handleWheel}
-            className={`w-full h-full block ${cursorClass}`}
+            className={`w-full h-full block touch-none ${cursorClass}`}
           />
 
           {/* Yosemite Translucent Dark HUD Panel for active ruler (HIG pp. 148-149) */}
@@ -504,7 +710,7 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
                 ref={minimapRef}
                 width={168}
                 height={118}
-                className="w-[168px] h-[118px] block pointer-events-none"
+                className="w-[168px] h-[118px] max-sm:w-[104px] max-sm:h-[76px] block pointer-events-none"
               />
             </div>
           )}

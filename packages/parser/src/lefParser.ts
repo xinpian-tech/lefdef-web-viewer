@@ -38,6 +38,7 @@ type LefBlockState =
   | { kind: 'pin'; macro: LefMacro; pin: LefPin }
   | { kind: 'port'; macro: LefMacro; pin: LefPin; port: LefPort; currentLayer: string; width: number }
   | { kind: 'obs'; macro: LefMacro; obs: LefObstruction; currentLayer: string }
+  | { kind: 'density'; macro: LefMacro }
   | { kind: 'skip'; endKeyword: string; endName?: string };
 
 function normalizeLayerType(raw: string): TechLayerType {
@@ -482,9 +483,67 @@ export function parseLef(content: string): LefData {
             ports: [],
           };
           state = { kind: 'pin', macro, pin };
+          // Support inline attributes on the PIN header line (e.g. `PIN A DIRECTION INPUT ;`)
+          for (let j = 2; j < tokens.length; j++) {
+            const sub = tokens[j].toUpperCase();
+            if (sub === 'DIRECTION' && tokens[j + 1]) {
+              pin.direction = tokens[j + 1].toUpperCase();
+              j += 1;
+            } else if (sub === 'USE' && tokens[j + 1]) {
+              pin.useType = tokens[j + 1].toUpperCase();
+              j += 1;
+            } else if (sub === 'SHAPE' && tokens[j + 1]) {
+              pin.shape = tokens[j + 1].toUpperCase();
+              j += 1;
+            } else if (sub === 'PORT') {
+              const port: LefPort = { rects: [], polygons: [], paths: [] };
+              state = { kind: 'port', macro, pin, port, currentLayer: '', width: 0 };
+              for (let k = j + 1; k < tokens.length; k++) {
+                const pkw = tokens[k].toUpperCase();
+                if (pkw === 'CLASS' && tokens[k + 1]) {
+                  port.classType = tokens[k + 1].toUpperCase();
+                  k += 1;
+                } else if (pkw === 'LAYER' && tokens[k + 1]) {
+                  state.currentLayer = tokens[k + 1];
+                  k += 1;
+                }
+              }
+              break;
+            }
+          }
         } else if (kw === 'OBS') {
           const obs: LefObstruction = { rects: [], polygons: [] };
-          state = { kind: 'obs', macro, obs, currentLayer: '' };
+          let currentLayer = '';
+          for (let j = 1; j < tokens.length; j++) {
+            const sub = tokens[j].toUpperCase();
+            if (sub === 'LAYER' && tokens[j + 1]) {
+              currentLayer = tokens[j + 1];
+              j += 1;
+            } else if (sub === 'RECT' && currentLayer) {
+              const r = parseRectArgs(tokens, j + 1, currentLayer);
+              if (r) obs.rects.push(r);
+              break;
+            } else if (sub === 'POLYGON' && currentLayer) {
+              const p = parsePolygonArgs(tokens, j + 1, currentLayer);
+              if (p) obs.polygons.push(p);
+              break;
+            }
+          }
+          state = { kind: 'obs', macro, obs, currentLayer };
+        } else if (kw === 'DENSITY') {
+          state = { kind: 'density', macro };
+        }
+        break;
+      }
+
+      case 'density': {
+        if (kw === 'END') {
+          if (tokens[1] && tokens[1].toUpperCase() === state.macro.name.toUpperCase()) {
+            data.macros.push(state.macro);
+            state = { kind: 'top' };
+          } else {
+            state = { kind: 'macro', macro: state.macro };
+          }
         }
         break;
       }
@@ -505,7 +564,37 @@ export function parseLef(content: string): LefData {
           pin.shape = tokens[1].toUpperCase();
         } else if (kw === 'PORT') {
           const port: LefPort = { rects: [], polygons: [], paths: [] };
-          state = { kind: 'port', macro, pin, port, currentLayer: '', width: 0 };
+          let currentLayer = '';
+          let width = 0;
+          for (let j = 1; j < tokens.length; j++) {
+            const sub = tokens[j].toUpperCase();
+            if (sub === 'CLASS' && tokens[j + 1]) {
+              port.classType = tokens[j + 1].toUpperCase();
+              j += 1;
+            } else if (sub === 'LAYER' && tokens[j + 1]) {
+              currentLayer = tokens[j + 1];
+              j += 1;
+            } else if (sub === 'WIDTH') {
+              const w = parseNum(tokens[j + 1]);
+              if (w !== undefined) {
+                width = w;
+                j += 1;
+              }
+            } else if (sub === 'RECT' && currentLayer) {
+              const r = parseRectArgs(tokens, j + 1, currentLayer);
+              if (r) port.rects.push(r);
+              break;
+            } else if (sub === 'POLYGON' && currentLayer) {
+              const p = parsePolygonArgs(tokens, j + 1, currentLayer);
+              if (p) port.polygons.push(p);
+              break;
+            } else if (sub === 'PATH' && currentLayer) {
+              const path = parsePathArgs(tokens, j + 1, currentLayer, width);
+              if (path) port.paths.push(path);
+              break;
+            }
+          }
+          state = { kind: 'port', macro, pin, port, currentLayer, width };
         }
         break;
       }

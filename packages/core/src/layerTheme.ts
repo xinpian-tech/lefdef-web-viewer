@@ -247,10 +247,12 @@ export function hexToRgbaCss(hex: string, alpha: number): string {
           .join('')
       : clean.padEnd(6, '0');
   const num = Number.parseInt(full.slice(0, 6), 16);
-  const r = (num >> 16) & 255;
-  const g = (num >> 8) & 255;
-  const b = num & 255;
-  return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha)).toFixed(3)})`;
+  const safeNum = Number.isFinite(num) ? num : 0;
+  const r = (safeNum >> 16) & 255;
+  const g = (safeNum >> 8) & 255;
+  const b = safeNum & 255;
+  const safeAlpha = Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 1;
+  return `rgba(${r}, ${g}, ${b}, ${safeAlpha.toFixed(3)})`;
 }
 
 /**

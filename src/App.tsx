@@ -8,6 +8,7 @@ import { DropZoneOverlay } from '@/components/DropZoneOverlay';
 import { EmptyStateHero } from '@/components/EmptyStateHero';
 import { LayoutCanvas } from '@/components/LayoutCanvas';
 import { LeftSidebar } from '@/components/LeftSidebar';
+import { RecentTabsBar } from '@/components/RecentTabsBar';
 import { RightSidebar } from '@/components/RightSidebar';
 import { StatusBar } from '@/components/StatusBar';
 import { TopToolbar } from '@/components/TopToolbar';
@@ -22,7 +23,17 @@ import { useCommandRegistry } from '@/commands/useCommandRegistry';
 import { ViewerProvider, useViewerStore } from '@/store/useViewerStore';
 
 const StudioShell: React.FC = () => {
-  const { lefFiles, defFile, loading, toast, setToast } = useViewerStore();
+  const {
+    lefFiles,
+    defFile,
+    loading,
+    toast,
+    setToast,
+    leftSidebarOpen,
+    rightSidebarOpen,
+    setLeftSidebarOpen,
+    setRightSidebarOpen,
+  } = useViewerStore();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [cursorWorld, setCursorWorld] = useState<[number, number] | null>(null);
@@ -47,6 +58,7 @@ const StudioShell: React.FC = () => {
     <TooltipProvider delayDuration={800}>
       <div className="hig-webapp">
         <TopToolbar fileInputRef={fileInputRef} />
+        <RecentTabsBar />
 
         {/* Background Worker Progress Scope Bar */}
         {loading && (
@@ -69,6 +81,17 @@ const StudioShell: React.FC = () => {
         {/* Main Workspace: Left Navigator + Document Stage + Right Inspector */}
         <div className="flex-1 flex min-h-0 relative">
           {hasContent && <LeftSidebar />}
+
+          {hasContent && (leftSidebarOpen || rightSidebarOpen) && (
+            <div
+              aria-hidden="true"
+              onClick={() => {
+                setLeftSidebarOpen(false);
+                setRightSidebarOpen(false);
+              }}
+              className="md:hidden absolute inset-0 bg-black/25 z-20"
+            />
+          )}
 
           <main className="flex-1 min-w-0 h-full relative overflow-hidden">
             {hasContent ? (

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import React from 'react';
+import { ExternalLink } from 'lucide-react';
 import { AppIcon } from '@/components/icons/AppIcon';
 import {
   AlertDialog,
@@ -52,6 +53,16 @@ export const AboutAndAlertModals: React.FC = () => {
               Client-side static LEF 5.8, DEF 5.8, technology layer, DRC inspection, and layout
               export application.
             </p>
+            <a
+              href="https://github.com/xinpian-tech/lefdef-web-viewer"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="about-github-link"
+              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#0A64FF] hover:underline mt-0.5"
+            >
+              <ExternalLink className="w-3 h-3" />
+              <span>github.com/xinpian-tech/lefdef-web-viewer</span>
+            </a>
             <div className="text-[10px] text-[rgba(0,0,0,0.45)] pt-2">
               MIT License · Modular @lefdef Engine
             </div>

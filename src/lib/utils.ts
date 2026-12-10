@@ -7,6 +7,13 @@ export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }
 
+export function formatCompactCount(n: number): string {
+  if (n <= 999) return String(n);
+  if (n < 10_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+  if (n < 100_000) return `${Math.round(n / 1000)}k`;
+  return '99k+';
+}
+
 export function isMacPlatform(): boolean {
   if (typeof navigator === 'undefined') return true;
   return /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);

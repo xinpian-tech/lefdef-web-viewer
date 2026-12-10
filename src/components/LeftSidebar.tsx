@@ -36,6 +36,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { formatCompactCount } from '@/lib/utils';
 import { useViewerStore, type LeftSidebarTab } from '@/store/useViewerStore';
 
 /**
@@ -227,7 +228,7 @@ export const LeftSidebar: React.FC = () => {
   return (
     <aside
       aria-label="Design navigator"
-      className="osx-sidebar w-[248px] shrink-0 flex flex-col h-full select-none z-20"
+      className="osx-sidebar w-[248px] shrink-0 flex flex-col h-full select-none z-20 max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:w-[min(272px,84vw)] max-md:shadow-2xl"
     >
       {/* Top Segmented View Switcher (Small 18px tier) */}
       <div className="px-2.5 py-2 border-b border-[rgba(0,0,0,0.12)]">
@@ -240,10 +241,34 @@ export const LeftSidebar: React.FC = () => {
               Explore
             </TabsTrigger>
             <TabsTrigger value="drc" data-testid="left-tab-drc">
-              {drcViolations.length > 0 ? `DRC (${drcViolations.length})` : 'DRC'}
+              <span>DRC</span>
+              {drcViolations.length > 0 && (
+                <span
+                  data-testid="left-tab-drc-count"
+                  title={`${drcViolations.length.toLocaleString()} DRC violations`}
+                  className={`px-1 h-[12px] leading-[12px] rounded-full text-[9px] font-semibold tabular-nums shrink-0 ${
+                    leftTab === 'drc' ? 'bg-white/25 text-white' : 'bg-[#D93025] text-white'
+                  }`}
+                >
+                  {formatCompactCount(drcViolations.length)}
+                </span>
+              )}
             </TabsTrigger>
             <TabsTrigger value="measure" data-testid="left-tab-measure">
-              {measurements.length > 0 ? `Rulers (${measurements.length})` : 'Ruler'}
+              <span>Ruler</span>
+              {measurements.length > 0 && (
+                <span
+                  data-testid="left-tab-measure-count"
+                  title={`${measurements.length.toLocaleString()} measurements`}
+                  className={`px-1 h-[12px] leading-[12px] rounded-full text-[9px] font-semibold tabular-nums shrink-0 ${
+                    leftTab === 'measure'
+                      ? 'bg-white/25 text-white'
+                      : 'bg-black/14 text-[rgba(0,0,0,0.72)]'
+                  }`}
+                >
+                  {formatCompactCount(measurements.length)}
+                </span>
+              )}
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -281,9 +306,10 @@ export const LeftSidebar: React.FC = () => {
                         </div>
                         <Badge
                           variant="sidebar"
+                          title={f.data.macros.length.toLocaleString()}
                           className={selected ? 'group-focus-within:bg-white/90' : ''}
                         >
-                          {f.data.macros.length}
+                          {formatCompactCount(f.data.macros.length)}
                         </Badge>
                       </div>
                     );
@@ -313,7 +339,9 @@ export const LeftSidebar: React.FC = () => {
                       <Layers className="w-4 h-4 shrink-0 opacity-75" strokeWidth={1.5} />
                       <span className="truncate font-medium">{defFile.name}</span>
                     </div>
-                    <Badge variant="sidebar">{defFile.data.components.length}</Badge>
+                    <Badge variant="sidebar" title={defFile.data.components.length.toLocaleString()}>
+                      {formatCompactCount(defFile.data.components.length)}
+                    </Badge>
                   </div>
 
                   <div className="mx-1 rounded-[4px] bg-white/75 border border-[rgba(0,0,0,0.12)] px-2 py-1.5 grid grid-cols-2 gap-y-0.5 gap-x-2 text-[10px] font-mono tabular-nums text-[rgba(0,0,0,0.72)]">
@@ -989,8 +1017,12 @@ export const LeftSidebar: React.FC = () => {
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <Badge variant={v.severity === 'error' ? 'destructive' : 'warning'}>
-                          {v.rule}
+                        <Badge
+                          variant={v.severity === 'error' ? 'destructive' : 'warning'}
+                          className="max-w-[155px] truncate"
+                          title={v.rule}
+                        >
+                          <span className="truncate">{v.rule}</span>
                         </Badge>
                         {v.layer && (
                           <span className="text-[10px] font-mono opacity-75">{v.layer}</span>
@@ -1013,11 +1045,10 @@ export const LeftSidebar: React.FC = () => {
           <section className="space-y-2.5">
             <div className="rounded-[4px] bg-white/80 border border-[rgba(0,0,0,0.12)] p-2 space-y-1.5">
               <div className="text-[11px] font-semibold text-[rgba(0,0,0,0.50)]">
-                Snap Options
+                Snap Targets
               </div>
               <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                 {[
-                  { key: 'enabled' as const, label: 'Enable snap' },
                   { key: 'vertex' as const, label: 'Vertices' },
                   { key: 'pinCenter' as const, label: 'Pin centers' },
                   { key: 'edge' as const, label: 'Edges' },
@@ -1025,10 +1056,15 @@ export const LeftSidebar: React.FC = () => {
                 ].map((opt) => (
                   <label
                     key={opt.key}
-                    className="flex items-center gap-1.5 text-[rgba(0,0,0,0.82)]"
+                    className={`flex items-center gap-1.5 ${
+                      snapOptions.enabled
+                        ? 'text-[rgba(0,0,0,0.82)]'
+                        : 'text-[rgba(0,0,0,0.40)] opacity-60'
+                    }`}
                   >
                     <Checkbox
                       controlSize="small"
+                      disabled={!snapOptions.enabled}
                       checked={snapOptions[opt.key]}
                       onCheckedChange={(v) =>
                         setSnapOptions((prev) => ({ ...prev, [opt.key]: Boolean(v) }))
@@ -1161,7 +1197,7 @@ export const LeftSidebar: React.FC = () => {
           className="hidden"
           onChange={(e) => {
             if (e.target.files) {
-              void ingestBrowserFiles(e.target.files);
+              void ingestBrowserFiles(e.target.files, { mergeIntoActive: true });
               e.target.value = '';
             }
           }}

@@ -23,13 +23,25 @@ import { initializeVoltageConfig } from '@lefdef/exporters';
 import { extractTechFromLef, mergeTechData } from '@lefdef/parser';
 import {
   buildRenderScene,
+  type CameraState,
   type HitResult,
   type LayoutRenderer,
   type RenderScene,
   type SnapOptions,
 } from '@lefdef/renderer';
+import {
+  deriveTabDescriptor,
+  pushRecentlyClosed,
+  shouldOpenInNewTab,
+  type IngestOptions,
+  type LeftSidebarTab,
+  type WorkspaceTabKind,
+  type WorkspaceTabSession,
+} from './tabHelpers';
 import { parseFilesInWorker, runDrcInWorker } from '../workers/workerClient';
 import { SAMPLE_SUITES, generateLargeDesignBenchmark } from '../samples/sampleDesigns';
+
+export type { LeftSidebarTab, IngestOptions, WorkspaceTabKind, WorkspaceTabSession };
 
 export interface ToastMessage {
   kind: 'success' | 'error' | 'info';
@@ -43,7 +55,6 @@ export interface LoadingProgress {
   percent: number;
 }
 
-export type LeftSidebarTab = 'files' | 'explorer' | 'drc' | 'measure';
 export type PreferencesPane = 'General' | 'Appearance' | 'Snapping';
 export type CanvasTheme = 'dark' | 'light';
 
@@ -288,8 +299,17 @@ export interface ViewerContextValue {
   scene: RenderScene;
   rendererRef: React.MutableRefObject<LayoutRenderer | null>;
   fitTrigger: number;
+  restoreCamera: { seq: number; camera: CameraState } | null;
   requestFitToView: () => void;
   focusBBox: (bbox: BBox) => void;
+
+  workspaceTabs: WorkspaceTabSession[];
+  activeTabId: string | null;
+  recentlyClosedTabs: WorkspaceTabSession[];
+  switchWorkspaceTab: (id: string) => void;
+  closeWorkspaceTab: (id: string) => void;
+  openDashboardTab: () => void;
+  reopenClosedTab: (id: string) => void;
 
   toggleLayer: (key: string) => void;
   soloLayer: (key: string) => void;
@@ -303,11 +323,15 @@ export interface ViewerContextValue {
   showPinsOnlyLayers: () => void;
   applyTechPreset: (preset: TechPresetName) => void;
 
-  ingestFiles: (files: Array<{ name: string; content: string; byteSize: number }>) => Promise<void>;
-  ingestBrowserFiles: (fileList: FileList | File[]) => Promise<void>;
+  ingestFiles: (
+    files: Array<{ name: string; content: string; byteSize: number }>,
+    options?: IngestOptions,
+  ) => Promise<void>;
+  ingestBrowserFiles: (fileList: FileList | File[], options?: IngestOptions) => Promise<void>;
   removeLefFile: (id: string) => void;
   clearAllLefFiles: () => void;
   closeDefFile: () => void;
+  closeWorkspace: () => void;
   loadSampleSuite: (suiteId: string) => Promise<void>;
   loadLargeBenchmark: (cellCount?: number) => Promise<void>;
 }
@@ -369,12 +393,35 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [showDefDetailsModal, setShowDefDetailsModal] = useState(false);
 
   const [leftTab, setLeftTab] = useState<LeftSidebarTab>('explorer');
-  const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
-  const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
+  const [leftSidebarOpen, setLeftSidebarOpenState] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true,
+  );
+  const [rightSidebarOpen, setRightSidebarOpenState] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true,
+  );
+
+  const setLeftSidebarOpen = useCallback((v: boolean) => {
+    setLeftSidebarOpenState(v);
+    if (v && typeof window !== 'undefined' && window.innerWidth < 768) {
+      setRightSidebarOpenState(false);
+    }
+  }, []);
+
+  const setRightSidebarOpen = useCallback((v: boolean) => {
+    setRightSidebarOpenState(v);
+    if (v && typeof window !== 'undefined' && window.innerWidth < 768) {
+      setLeftSidebarOpenState(false);
+    }
+  }, []);
 
   const [loading, setLoading] = useState<LoadingProgress | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [fitTrigger, setFitTrigger] = useState(0);
+  const [restoreCamera, setRestoreCamera] = useState<{ seq: number; camera: CameraState } | null>(null);
+
+  const [workspaceTabs, setWorkspaceTabs] = useState<WorkspaceTabSession[]>([]);
+  const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  const [recentlyClosedTabs, setRecentlyClosedTabs] = useState<WorkspaceTabSession[]>([]);
 
   const [canvasTheme, setCanvasTheme] = useState<CanvasTheme>('dark');
   const [showPreferencesModal, setShowPreferencesModal] = useState(false);
@@ -385,6 +432,233 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
 
   const rendererRef = useRef<LayoutRenderer | null>(null);
+  const tabSeqRef = useRef(0);
+  const camSeqRef = useRef(0);
+
+  const liveRef = useRef({
+    activeTabId,
+    workspaceTabs,
+    recentlyClosedTabs,
+    lefFiles,
+    defFile,
+    techData,
+    techPreset,
+    mode,
+    layerStyles,
+    voltageConfig,
+    drcViolations,
+    drcOverrides,
+    selectedDrcId,
+    measurements,
+    selectedCells,
+    selectedLefPins,
+    selectedLefObs,
+    selectedComponents,
+    selectedPins,
+    selectedNets,
+    inspectedObject,
+    leftTab,
+  });
+  liveRef.current = {
+    activeTabId,
+    workspaceTabs,
+    recentlyClosedTabs,
+    lefFiles,
+    defFile,
+    techData,
+    techPreset,
+    mode,
+    layerStyles,
+    voltageConfig,
+    drcViolations,
+    drcOverrides,
+    selectedDrcId,
+    measurements,
+    selectedCells,
+    selectedLefPins,
+    selectedLefObs,
+    selectedComponents,
+    selectedPins,
+    selectedNets,
+    inspectedObject,
+    leftTab,
+  };
+
+  const buildSnapshotFromLive = useCallback(
+    (meta: Pick<WorkspaceTabSession, 'id' | 'sourceKey' | 'explicitTitle' | 'openedAt'>): WorkspaceTabSession => {
+      const cur = liveRef.current;
+      const descriptor = deriveTabDescriptor(cur.lefFiles, cur.defFile, meta.explicitTitle);
+      return {
+        id: meta.id,
+        sourceKey: meta.sourceKey,
+        explicitTitle: meta.explicitTitle,
+        title: descriptor.title,
+        kind: descriptor.kind,
+        metaLabel: descriptor.metaLabel,
+        lefFiles: cur.lefFiles,
+        defFile: cur.defFile,
+        techData: cur.techData,
+        techPreset: cur.techPreset,
+        mode: cur.mode,
+        layerStyles: cur.layerStyles,
+        voltageConfig: cur.voltageConfig,
+        drcViolations: cur.drcViolations,
+        drcOverrides: cur.drcOverrides,
+        selectedDrcId: cur.selectedDrcId,
+        measurements: cur.measurements,
+        selectedCells: cur.selectedCells,
+        selectedLefPins: cur.selectedLefPins,
+        selectedLefObs: cur.selectedLefObs,
+        selectedComponents: cur.selectedComponents,
+        selectedPins: cur.selectedPins,
+        selectedNets: cur.selectedNets,
+        inspectedObject: cur.inspectedObject,
+        leftTab: cur.leftTab,
+        camera: rendererRef.current?.getCamera() ?? null,
+        openedAt: meta.openedAt,
+      };
+    },
+    [],
+  );
+
+  const snapshotActiveIntoTabs = useCallback(
+    (tabs: WorkspaceTabSession[]): WorkspaceTabSession[] => {
+      const activeId = liveRef.current.activeTabId;
+      if (!activeId) return tabs;
+      const existing = tabs.find((t) => t.id === activeId);
+      if (!existing) return tabs;
+      const snap = buildSnapshotFromLive({
+        id: existing.id,
+        sourceKey: existing.sourceKey,
+        explicitTitle: existing.explicitTitle,
+        openedAt: existing.openedAt,
+      });
+      return tabs.map((t) => (t.id === activeId ? snap : t));
+    },
+    [buildSnapshotFromLive],
+  );
+
+  const clearActiveStage = useCallback(() => {
+    setActiveTabId(null);
+    setRestoreCamera(null);
+    setLefFiles([]);
+    setDefFile(null);
+    setTechData(null);
+    setLayerStyles({});
+    setDrcViolations([]);
+    setDrcOverrides({});
+    setSelectedDrcId(null);
+    setMeasurements([]);
+    setInspectedObject(null);
+    setSelectedCells(new Set());
+    setSelectedComponents(new Set());
+    setSelectedPins(new Set());
+    setSelectedNets(new Set());
+    setSelectedLefPins(new Set());
+    setSelectedLefObs(new Set());
+    setVoltageConfig(defaultVoltageConfig());
+    setMode('lef');
+  }, []);
+
+  const hydrateTabToStage = useCallback((tab: WorkspaceTabSession) => {
+    setActiveTabId(tab.id);
+    setLefFiles(tab.lefFiles);
+    setDefFile(tab.defFile);
+    setTechData(tab.techData);
+    setTechPreset(tab.techPreset);
+    setMode(tab.mode);
+    setLayerStyles(tab.layerStyles);
+    setVoltageConfig(tab.voltageConfig);
+    setDrcViolations(tab.drcViolations);
+    setDrcOverrides(tab.drcOverrides);
+    setSelectedDrcId(tab.selectedDrcId);
+    setMeasurements(tab.measurements);
+    setSelectedCells(tab.selectedCells);
+    setSelectedLefPins(tab.selectedLefPins);
+    setSelectedLefObs(tab.selectedLefObs);
+    setSelectedComponents(tab.selectedComponents);
+    setSelectedPins(tab.selectedPins);
+    setSelectedNets(tab.selectedNets);
+    setInspectedObject(tab.inspectedObject);
+    setLeftTab(tab.leftTab);
+    if (tab.camera) {
+      setRestoreCamera({ seq: ++camSeqRef.current, camera: tab.camera });
+    } else {
+      setRestoreCamera(null);
+      setFitTrigger((n) => n + 1);
+    }
+  }, []);
+
+  const switchWorkspaceTab = useCallback(
+    (id: string) => {
+      const cur = liveRef.current;
+      if (id === cur.activeTabId) return;
+      const target = cur.workspaceTabs.find((t) => t.id === id);
+      if (!target) return;
+      const updatedTabs = snapshotActiveIntoTabs(cur.workspaceTabs);
+      setWorkspaceTabs(updatedTabs);
+      hydrateTabToStage(target);
+    },
+    [hydrateTabToStage, snapshotActiveIntoTabs],
+  );
+
+  const openDashboardTab = useCallback(() => {
+    const cur = liveRef.current;
+    if (cur.activeTabId !== null) {
+      setWorkspaceTabs(snapshotActiveIntoTabs(cur.workspaceTabs));
+    }
+    clearActiveStage();
+  }, [clearActiveStage, snapshotActiveIntoTabs]);
+
+  const closeWorkspaceTab = useCallback(
+    (id: string) => {
+      const cur = liveRef.current;
+      const idx = cur.workspaceTabs.findIndex((t) => t.id === id);
+      if (idx === -1) return;
+      const existing = cur.workspaceTabs[idx];
+      const closedSnap =
+        id === cur.activeTabId
+          ? buildSnapshotFromLive({
+              id: existing.id,
+              sourceKey: existing.sourceKey,
+              explicitTitle: existing.explicitTitle,
+              openedAt: existing.openedAt,
+            })
+          : existing;
+      const remaining = cur.workspaceTabs.filter((t) => t.id !== id);
+      setWorkspaceTabs(remaining);
+      setRecentlyClosedTabs((prev) => pushRecentlyClosed(prev, closedSnap));
+
+      if (id === cur.activeTabId) {
+        if (remaining.length > 0) {
+          const nextTab = remaining[Math.min(idx, remaining.length - 1)];
+          hydrateTabToStage(nextTab);
+        } else {
+          clearActiveStage();
+        }
+      }
+    },
+    [buildSnapshotFromLive, clearActiveStage, hydrateTabToStage],
+  );
+
+  const reopenClosedTab = useCallback(
+    (id: string) => {
+      const cur = liveRef.current;
+      const target = cur.recentlyClosedTabs.find((t) => t.id === id);
+      if (!target) return;
+      setRecentlyClosedTabs((prev) => prev.filter((t) => t.id !== id));
+      const baseTabs = snapshotActiveIntoTabs(cur.workspaceTabs);
+      const alreadyOpen = baseTabs.find((t) => t.id === target.id);
+      if (alreadyOpen) {
+        setWorkspaceTabs(baseTabs);
+        hydrateTabToStage(alreadyOpen);
+        return;
+      }
+      setWorkspaceTabs([...baseTabs, target]);
+      hydrateTabToStage(target);
+    },
+    [hydrateTabToStage, snapshotActiveIntoTabs],
+  );
 
   const requestFitToView = useCallback(() => {
     setFitTrigger((n) => n + 1);
@@ -422,7 +696,10 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const ingestFiles = useCallback(
-    async (inputs: Array<{ name: string; content: string; byteSize: number }>) => {
+    async (
+      inputs: Array<{ name: string; content: string; byteSize: number }>,
+      options?: IngestOptions,
+    ) => {
       if (inputs.length === 0) return;
       setLoading({
         active: true,
@@ -441,8 +718,146 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           });
         });
 
-        // Merge LEF files with content-hash deduplication
-        const existingHashes = new Set(lefFiles.map((f) => f.hash));
+        const cur = liveRef.current;
+        const curTab = cur.workspaceTabs.find((t) => t.id === cur.activeTabId) ?? null;
+        const parsedDef = res.defFiles[res.defFiles.length - 1] ?? null;
+
+        const openNew = shouldOpenInNewTab({
+          activeTabId: cur.activeTabId,
+          activeSourceKey: curTab?.sourceKey,
+          activeHasDef: cur.defFile !== null,
+          activeLefCount: cur.lefFiles.length,
+          incomingHasDef: parsedDef !== null,
+          incomingLefCount: res.lefFiles.length,
+          mergeIntoActive: options?.mergeIntoActive,
+        });
+
+        if (openNew) {
+          // Guard against creating an empty tab when only non-layout files/errors arrive on dashboard
+          if (res.lefFiles.length === 0 && parsedDef === null) {
+            if (res.tech) {
+              setTechData((prev) => mergeTechData(prev, res.tech!));
+            }
+            if (res.warnings.length > 0) {
+              setToast({ kind: 'error', message: res.warnings.join('\n') });
+            } else {
+              setToast({
+                kind: 'info',
+                message: 'Loaded overlay metadata. Open a LEF library or DEF layout to view geometry.',
+              });
+            }
+            return;
+          }
+
+          // Snapshot outgoing active tab if any before switching to the new tab
+          const baseTabs = snapshotActiveIntoTabs(cur.workspaceTabs);
+
+          // Inherit user's active LEF library when opening a standalone DEF onto a non-sample tab
+          const inheritLefs =
+            parsedDef !== null &&
+            res.lefFiles.length === 0 &&
+            cur.lefFiles.length > 0 &&
+            !curTab?.sourceKey?.startsWith('sample:');
+
+          const baseLefs = inheritLefs ? cur.lefFiles : [];
+          const existingHashes = new Set(baseLefs.map((f) => f.hash));
+          const addedLefs: LoadedLefFile[] = [];
+          const skippedNames: string[] = [];
+
+          for (const lef of res.lefFiles) {
+            if (existingHashes.has(lef.hash)) {
+              skippedNames.push(lef.name);
+              continue;
+            }
+            existingHashes.add(lef.hash);
+            addedLefs.push(lef);
+          }
+
+          const nextLefs = [...baseLefs, ...addedLefs];
+          const nextDef = parsedDef;
+
+          let nextTech: TechData | null = inheritLefs ? cur.techData : null;
+          for (const lef of addedLefs) {
+            if (lef.data.layers.length > 0 || lef.data.sites.length > 0 || lef.data.manufacturingGrid) {
+              const extracted = extractTechFromLef(lef.data, lef.name);
+              nextTech = mergeTechData(nextTech, extracted);
+            }
+          }
+          if (res.tech) {
+            nextTech = mergeTechData(nextTech, res.tech);
+          }
+
+          const nextPreset = cur.techPreset;
+          const keys = collectAllLayerKeys(nextLefs, nextDef);
+          const nextLayerStyles = buildLayerStyles(keys, {}, nextPreset, nextTech);
+          const nextVoltage =
+            nextLefs.length > 0
+              ? initializeVoltageConfig(nextLefs[0].data, nextLefs[0].name.replace(/\.[^.]+$/, ''))
+              : defaultVoltageConfig();
+          const nextMode: ViewMode = nextDef ? 'def' : 'lef';
+          const nextLeftTab: LeftSidebarTab = res.drcViolations.length > 0 ? 'drc' : 'explorer';
+          const descriptor = deriveTabDescriptor(nextLefs, nextDef);
+          const newTabId = `tab-${++tabSeqRef.current}`;
+
+          const newTab: WorkspaceTabSession = {
+            id: newTabId,
+            title: descriptor.title,
+            kind: descriptor.kind,
+            metaLabel: descriptor.metaLabel,
+            lefFiles: nextLefs,
+            defFile: nextDef,
+            techData: nextTech,
+            techPreset: nextPreset,
+            mode: nextMode,
+            layerStyles: nextLayerStyles,
+            voltageConfig: nextVoltage,
+            drcViolations: res.drcViolations,
+            drcOverrides: {},
+            selectedDrcId: null,
+            measurements: [],
+            selectedCells: new Set(),
+            selectedLefPins: new Set(),
+            selectedLefObs: new Set(),
+            selectedComponents: new Set(),
+            selectedPins: new Set(),
+            selectedNets: new Set(),
+            inspectedObject: null,
+            leftTab: nextLeftTab,
+            camera: null,
+            openedAt: Date.now(),
+          };
+
+          setWorkspaceTabs([...baseTabs, newTab]);
+          hydrateTabToStage(newTab);
+
+          if (res.warnings.length > 0) {
+            setToast({ kind: 'error', message: res.warnings.join('\n') });
+          } else {
+            const parts: string[] = [];
+            if (addedLefs.length > 0) {
+              const macroTotal = addedLefs.reduce((acc, f) => acc + f.data.macros.length, 0);
+              parts.push(`${addedLefs.length} LEF (${macroTotal} macros)`);
+            } else if (inheritLefs) {
+              parts.push(`linked ${baseLefs.length} LEF`);
+            }
+            if (parsedDef) {
+              parts.push(
+                `DEF ${parsedDef.data.designName} (${parsedDef.data.components.length} comps, ${parsedDef.data.nets.length} nets)`,
+              );
+            }
+            if (res.tech) parts.push(`Tech (${res.tech.name})`);
+            if (res.drcViolations.length > 0) parts.push(`${res.drcViolations.length} DRC items`);
+            if (skippedNames.length > 0) parts.push(`Skipped ${skippedNames.length} duplicate LEF`);
+            setToast({
+              kind: 'success',
+              message: `Loaded ${parts.join(' • ')}`,
+            });
+          }
+          return;
+        }
+
+        // Merge into the currently active tab
+        const existingHashes = new Set(cur.lefFiles.map((f) => f.hash));
         const addedLefs: LoadedLefFile[] = [];
         const skippedNames: string[] = [];
 
@@ -455,11 +870,10 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           addedLefs.push(lef);
         }
 
-        const parsedDef = res.defFiles[res.defFiles.length - 1] ?? null;
-        const nextLefs = [...lefFiles, ...addedLefs];
-        const nextDef = parsedDef ?? defFile;
+        const nextLefs = [...cur.lefFiles, ...addedLefs];
+        const nextDef = parsedDef ?? cur.defFile;
 
-        let nextTech = techData;
+        let nextTech = cur.techData;
         for (const lef of addedLefs) {
           if (lef.data.layers.length > 0 || lef.data.sites.length > 0 || lef.data.manufacturingGrid) {
             const extracted = extractTechFromLef(lef.data, lef.name);
@@ -470,8 +884,7 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           nextTech = mergeTechData(nextTech, res.tech);
         }
 
-        // Apply tech layer styles onto layerStyles if a tech file (.lyp/.tf/.tech.json) was loaded
-        const nextPreset = techPreset;
+        const nextPreset = cur.techPreset;
         const keys = collectAllLayerKeys(nextLefs, nextDef);
 
         setLefFiles(nextLefs);
@@ -482,7 +895,6 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           const basePrev = res.tech ? {} : prev;
           const built = buildLayerStyles(keys, basePrev, nextPreset, nextTech);
           if (res.tech) {
-            // Preserve visibility choices for layers that already existed
             for (const [k, v] of Object.entries(prev)) {
               if (built[k]) {
                 built[k] = { ...built[k], visible: v.visible };
@@ -492,17 +904,28 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           return built;
         });
 
-        // Initialize voltage config when first LEF arrives
-        if (lefFiles.length === 0 && addedLefs.length > 0) {
+        if (cur.lefFiles.length === 0 && addedLefs.length > 0) {
           const firstLef = addedLefs[0];
           const stem = firstLef.name.replace(/\.[^.]+$/, '');
           setVoltageConfig(initializeVoltageConfig(firstLef.data, stem));
         }
 
+        const nextDrc = parsedDef
+          ? res.drcViolations
+          : res.drcViolations.length > 0
+            ? res.drcViolations
+            : cur.drcViolations;
+
         if (res.drcViolations.length > 0) {
           setDrcViolations(res.drcViolations);
           setLeftTab('drc');
         }
+
+        const nextMode: ViewMode = parsedDef
+          ? 'def'
+          : addedLefs.length > 0 && !nextDef
+            ? 'lef'
+            : cur.mode;
 
         if (parsedDef) {
           setMode('def');
@@ -513,6 +936,27 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           setDrcViolations(res.drcViolations);
         } else if (addedLefs.length > 0 && !nextDef) {
           setMode('lef');
+        }
+
+        if (cur.activeTabId) {
+          const updatedDesc = deriveTabDescriptor(nextLefs, nextDef, curTab?.explicitTitle);
+          setWorkspaceTabs((prev) =>
+            prev.map((t) =>
+              t.id === cur.activeTabId
+                ? {
+                    ...t,
+                    title: updatedDesc.title,
+                    kind: updatedDesc.kind,
+                    metaLabel: updatedDesc.metaLabel,
+                    lefFiles: nextLefs,
+                    defFile: nextDef,
+                    techData: nextTech,
+                    mode: nextMode,
+                    drcViolations: nextDrc,
+                  }
+                : t,
+            ),
+          );
         }
 
         if (res.warnings.length > 0) {
@@ -550,11 +994,11 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setLoading(null);
       }
     },
-    [lefFiles, defFile, techData, techPreset],
+    [hydrateTabToStage, snapshotActiveIntoTabs],
   );
 
   const ingestBrowserFiles = useCallback(
-    async (fileList: FileList | File[]) => {
+    async (fileList: FileList | File[], options?: IngestOptions) => {
       const files = Array.from(fileList);
       if (files.length === 0) return;
       setLoading({
@@ -570,7 +1014,7 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           byteSize: file.size,
         })),
       );
-      await ingestFiles(loaded);
+      await ingestFiles(loaded, options);
     },
     [ingestFiles],
   );
@@ -578,25 +1022,67 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const removeLefFile = useCallback(
     (id: string) => {
       const nextLefs = lefFiles.filter((f) => f.id !== id);
+      if (nextLefs.length === 0 && !defFile && activeTabId) {
+        closeWorkspaceTab(activeTabId);
+        return;
+      }
       setLefFiles(nextLefs);
       syncLayerStyles(nextLefs, defFile, techData, techPreset, true);
       if (nextLefs.length === 0 && !defFile) {
         setLayerStyles({});
         setSelectedCells(new Set());
       }
+      if (activeTabId) {
+        setWorkspaceTabs((prev) =>
+          prev.map((t) => {
+            if (t.id !== activeTabId) return t;
+            const desc = deriveTabDescriptor(nextLefs, defFile, t.explicitTitle);
+            return {
+              ...t,
+              title: desc.title,
+              kind: desc.kind,
+              metaLabel: desc.metaLabel,
+              lefFiles: nextLefs,
+            };
+          }),
+        );
+      }
     },
-    [lefFiles, defFile, techData, techPreset, syncLayerStyles],
+    [activeTabId, closeWorkspaceTab, lefFiles, defFile, techData, techPreset, syncLayerStyles],
   );
 
   const clearAllLefFiles = useCallback(() => {
+    if (!defFile && activeTabId) {
+      closeWorkspaceTab(activeTabId);
+      return;
+    }
     setLefFiles([]);
     setSelectedCells(new Set());
     setSelectedLefPins(new Set());
     setSelectedLefObs(new Set());
     syncLayerStyles([], defFile, techData, techPreset, false);
-  }, [defFile, techData, techPreset, syncLayerStyles]);
+    if (activeTabId) {
+      setWorkspaceTabs((prev) =>
+        prev.map((t) => {
+          if (t.id !== activeTabId) return t;
+          const desc = deriveTabDescriptor([], defFile, t.explicitTitle);
+          return {
+            ...t,
+            title: desc.title,
+            kind: desc.kind,
+            metaLabel: desc.metaLabel,
+            lefFiles: [],
+          };
+        }),
+      );
+    }
+  }, [activeTabId, closeWorkspaceTab, defFile, techData, techPreset, syncLayerStyles]);
 
   const closeDefFile = useCallback(() => {
+    if (lefFiles.length === 0 && activeTabId) {
+      closeWorkspaceTab(activeTabId);
+      return;
+    }
     setDefFile(null);
     setSelectedComponents(new Set());
     setSelectedPins(new Set());
@@ -606,25 +1092,53 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setMode('lef');
     syncLayerStyles(lefFiles, null, techData, techPreset, true);
     setFitTrigger((n) => n + 1);
-  }, [lefFiles, techData, techPreset, syncLayerStyles]);
+    if (activeTabId) {
+      setWorkspaceTabs((prev) =>
+        prev.map((t) => {
+          if (t.id !== activeTabId) return t;
+          const desc = deriveTabDescriptor(lefFiles, null, undefined);
+          return {
+            ...t,
+            explicitTitle: undefined,
+            title: desc.title,
+            kind: desc.kind,
+            metaLabel: desc.metaLabel,
+            defFile: null,
+            mode: 'lef',
+            drcViolations: [],
+          };
+        }),
+      );
+    }
+  }, [activeTabId, closeWorkspaceTab, lefFiles, techData, techPreset, syncLayerStyles]);
+
+  const closeWorkspace = useCallback(() => {
+    const cur = liveRef.current;
+    const allTabs = snapshotActiveIntoTabs(cur.workspaceTabs);
+    if (allTabs.length > 0) {
+      setRecentlyClosedTabs((prev) => pushRecentlyClosed(prev, allTabs));
+    }
+    setWorkspaceTabs([]);
+    clearActiveStage();
+  }, [clearActiveStage, snapshotActiveIntoTabs]);
 
   const loadSampleSuite = useCallback(
     async (suiteId: string) => {
       const suite = SAMPLE_SUITES.find((s) => s.id === suiteId);
       if (!suite) return;
-      // Clean reset before loading sample suite so switching samples is deterministic
-      setLefFiles([]);
-      setDefFile(null);
-      setTechData(null);
-      setLayerStyles({});
-      setDrcViolations([]);
-      setSelectedDrcId(null);
-      setMeasurements([]);
-      setInspectedObject(null);
-      setSelectedCells(new Set());
-      setSelectedComponents(new Set());
-      setSelectedPins(new Set());
-      setSelectedNets(new Set());
+      const sourceKey = `sample:${suiteId}`;
+      const cur = liveRef.current;
+      const existing = cur.workspaceTabs.find((t) => t.sourceKey === sourceKey);
+      if (existing) {
+        if (cur.activeTabId === existing.id) {
+          setToast({ kind: 'info', message: `${suite.name} is already open` });
+          return;
+        }
+        setWorkspaceTabs(snapshotActiveIntoTabs(cur.workspaceTabs));
+        hydrateTabToStage(existing);
+        setToast({ kind: 'info', message: `Switched to ${suite.name}` });
+        return;
+      }
 
       setLoading({
         active: true,
@@ -657,21 +1171,53 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       const nextDef = res.defFiles[res.defFiles.length - 1] ?? null;
       const keys = collectAllLayerKeys(res.lefFiles, nextDef);
-      setLefFiles(res.lefFiles);
-      setDefFile(nextDef);
-      setTechData(nextTech);
-      setLayerStyles(buildLayerStyles(keys, {}, techPreset, nextTech));
-      if (res.lefFiles.length > 0) {
-        const stem = res.lefFiles[0].name.replace(/\.[^.]+$/, '');
-        setVoltageConfig(initializeVoltageConfig(res.lefFiles[0].data, stem));
-      }
-      setMode(nextDef ? 'def' : 'lef');
-      setFitTrigger((n) => n + 1);
+      const nextLayerStyles = buildLayerStyles(keys, {}, liveRef.current.techPreset, nextTech);
+      const nextVoltage =
+        res.lefFiles.length > 0
+          ? initializeVoltageConfig(res.lefFiles[0].data, res.lefFiles[0].name.replace(/\.[^.]+$/, ''))
+          : defaultVoltageConfig();
+      const nextMode: ViewMode = nextDef ? 'def' : 'lef';
+      const descriptor = deriveTabDescriptor(res.lefFiles, nextDef, suite.name);
+      const newTabId = `tab-${++tabSeqRef.current}`;
+
+      const newTab: WorkspaceTabSession = {
+        id: newTabId,
+        sourceKey,
+        explicitTitle: suite.name,
+        title: descriptor.title,
+        kind: descriptor.kind,
+        metaLabel: descriptor.metaLabel,
+        lefFiles: res.lefFiles,
+        defFile: nextDef,
+        techData: nextTech,
+        techPreset: liveRef.current.techPreset,
+        mode: nextMode,
+        layerStyles: nextLayerStyles,
+        voltageConfig: nextVoltage,
+        drcViolations: [],
+        drcOverrides: {},
+        selectedDrcId: null,
+        measurements: [],
+        selectedCells: new Set(),
+        selectedLefPins: new Set(),
+        selectedLefObs: new Set(),
+        selectedComponents: new Set(),
+        selectedPins: new Set(),
+        selectedNets: new Set(),
+        inspectedObject: null,
+        leftTab: suite.id === 'drc_showcase' ? 'drc' : 'explorer',
+        camera: null,
+        openedAt: Date.now(),
+      };
+
+      const baseTabs = snapshotActiveIntoTabs(liveRef.current.workspaceTabs);
+      setWorkspaceTabs([...baseTabs, newTab]);
+      setRecentlyClosedTabs((prev) => prev.filter((t) => t.sourceKey !== sourceKey));
+      hydrateTabToStage(newTab);
       setLoading(null);
 
       // Auto-run DRC on DRC Showcase sample so violations appear right away
       if (suite.id === 'drc_showcase') {
-        setLeftTab('drc');
         setDrcRunning(true);
         try {
           const violations = await runDrcInWorker({
@@ -680,7 +1226,12 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             tech: nextTech,
             ruleOverrides: {},
           });
-          setDrcViolations(violations);
+          setWorkspaceTabs((prev) =>
+            prev.map((t) => (t.id === newTabId ? { ...t, drcViolations: violations } : t)),
+          );
+          if (liveRef.current.activeTabId === newTabId) {
+            setDrcViolations(violations);
+          }
           setToast({
             kind: 'info',
             message: `Loaded ${suite.name} • ${violations.length} DRC violations detected`,
@@ -695,11 +1246,26 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         });
       }
     },
-    [techPreset],
+    [hydrateTabToStage, snapshotActiveIntoTabs],
   );
 
   const loadLargeBenchmark = useCallback(
     async (cellCount = 25000) => {
+      const sourceKey = `sample:benchmark_${cellCount}`;
+      const explicitTitle = `${cellCount.toLocaleString()}-Cell Benchmark`;
+      const cur = liveRef.current;
+      const existing = cur.workspaceTabs.find((t) => t.sourceKey === sourceKey);
+      if (existing) {
+        if (cur.activeTabId === existing.id) {
+          setToast({ kind: 'info', message: `${explicitTitle} is already open` });
+          return;
+        }
+        setWorkspaceTabs(snapshotActiveIntoTabs(cur.workspaceTabs));
+        hydrateTabToStage(existing);
+        setToast({ kind: 'info', message: `Switched to ${explicitTitle}` });
+        return;
+      }
+
       setLoading({
         active: true,
         stage: `Generating ${cellCount.toLocaleString()} cell benchmark…`,
@@ -708,18 +1274,6 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
 
       const files = generateLargeDesignBenchmark(cellCount);
-      setLefFiles([]);
-      setDefFile(null);
-      setTechData(null);
-      setLayerStyles({});
-      setDrcViolations([]);
-      setSelectedDrcId(null);
-      setMeasurements([]);
-      setInspectedObject(null);
-      setSelectedCells(new Set());
-      setSelectedComponents(new Set());
-      setSelectedPins(new Set());
-      setSelectedNets(new Set());
 
       const res = await parseFilesInWorker(
         files.map((f) => ({ name: f.name, content: f.content, byteSize: f.content.length })),
@@ -741,22 +1295,55 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       const nextDef = res.defFiles[res.defFiles.length - 1] ?? null;
       const keys = collectAllLayerKeys(res.lefFiles, nextDef);
-      setLefFiles(res.lefFiles);
-      setDefFile(nextDef);
-      setTechData(nextTech);
-      setLayerStyles(buildLayerStyles(keys, {}, techPreset, nextTech));
-      if (res.lefFiles.length > 0) {
-        setVoltageConfig(initializeVoltageConfig(res.lefFiles[0].data, 'bench_cells'));
-      }
-      setMode('def');
-      setFitTrigger((n) => n + 1);
+      const nextLayerStyles = buildLayerStyles(keys, {}, liveRef.current.techPreset, nextTech);
+      const nextVoltage =
+        res.lefFiles.length > 0
+          ? initializeVoltageConfig(res.lefFiles[0].data, 'bench_cells')
+          : defaultVoltageConfig();
+      const descriptor = deriveTabDescriptor(res.lefFiles, nextDef, explicitTitle);
+      const newTabId = `tab-${++tabSeqRef.current}`;
+
+      const newTab: WorkspaceTabSession = {
+        id: newTabId,
+        sourceKey,
+        explicitTitle,
+        title: descriptor.title,
+        kind: descriptor.kind,
+        metaLabel: descriptor.metaLabel,
+        lefFiles: res.lefFiles,
+        defFile: nextDef,
+        techData: nextTech,
+        techPreset: liveRef.current.techPreset,
+        mode: 'def',
+        layerStyles: nextLayerStyles,
+        voltageConfig: nextVoltage,
+        drcViolations: [],
+        drcOverrides: {},
+        selectedDrcId: null,
+        measurements: [],
+        selectedCells: new Set(),
+        selectedLefPins: new Set(),
+        selectedLefObs: new Set(),
+        selectedComponents: new Set(),
+        selectedPins: new Set(),
+        selectedNets: new Set(),
+        inspectedObject: null,
+        leftTab: 'explorer',
+        camera: null,
+        openedAt: Date.now(),
+      };
+
+      const baseTabs = snapshotActiveIntoTabs(liveRef.current.workspaceTabs);
+      setWorkspaceTabs([...baseTabs, newTab]);
+      setRecentlyClosedTabs((prev) => prev.filter((t) => t.sourceKey !== sourceKey));
+      hydrateTabToStage(newTab);
       setLoading(null);
       setToast({
         kind: 'success',
         message: `Loaded ${cellCount.toLocaleString()} components & ${nextDef?.data.nets.length.toLocaleString() ?? 0} nets`,
       });
     },
-    [techPreset],
+    [hydrateTabToStage, snapshotActiveIntoTabs],
   );
 
   const runBuiltInDrc = useCallback(async () => {
@@ -1121,8 +1708,16 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     scene,
     rendererRef,
     fitTrigger,
+    restoreCamera,
     requestFitToView,
     focusBBox,
+    workspaceTabs,
+    activeTabId,
+    recentlyClosedTabs,
+    switchWorkspaceTab,
+    closeWorkspaceTab,
+    openDashboardTab,
+    reopenClosedTab,
     toggleLayer,
     soloLayer,
     setLayerColor,
@@ -1139,6 +1734,7 @@ export const ViewerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     removeLefFile,
     clearAllLefFiles,
     closeDefFile,
+    closeWorkspace,
     loadSampleSuite,
     loadLargeBenchmark,
   };

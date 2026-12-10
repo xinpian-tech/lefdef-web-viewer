@@ -17,15 +17,12 @@ import {
   Ruler,
   Scan,
   Search,
-  ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   SquareDashedMousePointer,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { AppIcon } from '@/components/icons/AppIcon';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -41,7 +38,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useCommandRegistry } from '@/commands/useCommandRegistry';
-import { SAMPLE_SUITES } from '@/samples/sampleDesigns';
 import { useViewerStore } from '@/store/useViewerStore';
 
 export interface TopToolbarProps {
@@ -86,14 +82,13 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
     canvasTheme,
     setCanvasTheme,
     selectedCells,
-    drcViolations,
-    drcRunning,
-    runBuiltInDrc,
     ingestBrowserFiles,
-    loadSampleSuite,
-    loadLargeBenchmark,
     clearAllLefFiles,
     closeDefFile,
+    closeWorkspace,
+    activeTabId,
+    closeWorkspaceTab,
+    openDashboardTab,
     requestFitToView,
     rendererRef,
     setShowVoltageModal,
@@ -116,22 +111,13 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
 
   const hasContent = lefFiles.length > 0 || defFile !== null;
 
-  const activeDesignLabel =
-    mode === 'def' && defFile
-      ? defFile.data.designName || defFile.name
-      : lefFiles.length === 1
-        ? lefFiles[0].name
-        : lefFiles.length > 1
-          ? `${lefFiles.length} LEF libraries`
-          : null;
-
   return (
     <header
       data-testid="unified-toolbar"
-      className="hig-topbar shrink-0 px-2.5 flex items-center justify-between gap-2 select-none z-30"
+      className="hig-topbar shrink-0 px-1.5 sm:px-2.5 flex items-center justify-between gap-1.5 sm:gap-2 select-none z-30 overflow-x-auto no-scrollbar"
     >
-      {/* Left Cluster: Web Brand + Open + Samples + Mode Switcher */}
-      <div className="flex items-center gap-1.5 min-w-0">
+      {/* Left Cluster: Web Brand + Open + Mode Switcher */}
+      <div className="flex items-center gap-1.5 shrink-0">
         {hasContent && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -151,17 +137,18 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
           </Tooltip>
         )}
 
-        <div className="flex items-center gap-2 pr-2 border-r border-black/12 min-w-0">
+        <button
+          type="button"
+          disabled={!hasContent}
+          title={hasContent ? 'Open dashboard (keep existing tabs)' : undefined}
+          onClick={openDashboardTab}
+          className="flex items-center gap-2 pr-2 border-r border-black/12 shrink-0 bg-transparent border-y-0 border-l-0 cursor-default disabled:opacity-100"
+        >
           <AppIcon size={20} />
           <span className="text-[13px] font-semibold tracking-[-0.01em] text-[rgba(0,0,0,0.88)] hidden sm:inline whitespace-nowrap">
             LEF/DEF Viewer
           </span>
-          {activeDesignLabel && (
-            <Badge variant="neutral" className="hidden xl:inline-flex font-mono max-w-[140px] truncate">
-              {activeDesignLabel}
-            </Badge>
-          )}
-        </div>
+        </button>
 
         <input
           ref={fileInputRef}
@@ -177,45 +164,23 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
           }}
         />
 
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="toolbar"
-              size="toolbar"
-              data-testid="toolbar-open-files"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <FolderOpen className="w-3.5 h-3.5" />
-              <span>Open…</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Open LEF, DEF, technology, or DRC files (⌘O)</TooltipContent>
-        </Tooltip>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="toolbar" size="toolbar" data-testid="toolbar-samples-btn">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Samples</span>
-              <ChevronDown className="w-3 h-3 opacity-70" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-64">
-            {SAMPLE_SUITES.map((s) => (
-              <DropdownMenuItem
-                key={s.id}
-                className="pl-3"
-                onClick={() => void loadSampleSuite(s.id)}
+        {hasContent && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="toolbar"
+                size="toolbar"
+                data-testid="toolbar-open-files"
+                aria-label="Open files"
+                onClick={() => fileInputRef.current?.click()}
               >
-                <span className="truncate">{s.name}</span>
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem className="pl-3" onClick={() => void loadLargeBenchmark(25000)}>
-              25,000-Cell Stress Benchmark
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+                <FolderOpen className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Open…</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Open LEF, DEF, technology, or DRC files (⌘O)</TooltipContent>
+          </Tooltip>
+        )}
 
         {/* Segmented Control: LEF / DEF Mode */}
         <div
@@ -257,7 +222,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
       </div>
 
       {/* Center Cluster: Canvas Tools + Snap + Zoom + View */}
-      <div className="flex items-center gap-1.5 min-w-0">
+      <div className="flex items-center gap-1.5 shrink-0">
         <div
           className="inline-flex items-center rounded-[4px] border border-[rgba(0,0,0,0.18)] overflow-hidden shadow-[0_1px_0_rgba(255,255,255,0.5)]"
           role="radiogroup"
@@ -326,7 +291,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
                 aria-label="Zoom out"
                 disabled={!hasContent}
                 onClick={() => rendererRef.current?.zoomOut()}
-                className="h-[20px] w-[24px] inline-flex items-center justify-center border-r border-[rgba(0,0,0,0.14)] bg-[linear-gradient(180deg,#FFFFFF_0%,#F2F2F2_100%)] text-[rgba(0,0,0,0.78)] cursor-default disabled:opacity-40"
+                className="h-[20px] w-[24px] hidden sm:inline-flex items-center justify-center border-r border-[rgba(0,0,0,0.14)] bg-[linear-gradient(180deg,#FFFFFF_0%,#F2F2F2_100%)] text-[rgba(0,0,0,0.78)] cursor-default disabled:opacity-40"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
               </button>
@@ -340,7 +305,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
                 data-testid="toolbar-fit-btn"
                 disabled={!hasContent}
                 onClick={requestFitToView}
-                className="h-[20px] px-2 inline-flex items-center gap-1 border-r border-[rgba(0,0,0,0.14)] bg-[linear-gradient(180deg,#FFFFFF_0%,#F2F2F2_100%)] text-[rgba(0,0,0,0.82)] text-[11px] cursor-default disabled:opacity-40"
+                className="h-[20px] px-2 inline-flex items-center gap-1 sm:border-r sm:border-[rgba(0,0,0,0.14)] bg-[linear-gradient(180deg,#FFFFFF_0%,#F2F2F2_100%)] text-[rgba(0,0,0,0.82)] text-[11px] cursor-default disabled:opacity-40"
               >
                 <Maximize2 className="w-3 h-3" />
                 <span className="hidden sm:inline">Fit</span>
@@ -355,7 +320,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
                 aria-label="Zoom in"
                 disabled={!hasContent}
                 onClick={() => rendererRef.current?.zoomIn()}
-                className="h-[20px] w-[24px] inline-flex items-center justify-center bg-[linear-gradient(180deg,#FFFFFF_0%,#F2F2F2_100%)] text-[rgba(0,0,0,0.78)] cursor-default disabled:opacity-40"
+                className="h-[20px] w-[24px] hidden sm:inline-flex items-center justify-center bg-[linear-gradient(180deg,#FFFFFF_0%,#F2F2F2_100%)] text-[rgba(0,0,0,0.78)] cursor-default disabled:opacity-40"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
@@ -367,7 +332,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
         {/* View Pop-Down Menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="toolbar" size="toolbar">
+            <Button variant="toolbar" size="toolbar" data-testid="toolbar-view-btn">
               <Grid3X3 className="w-3.5 h-3.5" />
               <span className="hidden lg:inline">View</span>
               <ChevronDown className="w-3 h-3 opacity-70" />
@@ -426,6 +391,19 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
             {(lefFiles.length > 0 || defFile) && (
               <>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem className="pl-3" onClick={openDashboardTab}>
+                  Open Dashboard (Keep Tabs)
+                </DropdownMenuItem>
+                {activeTabId && (
+                  <DropdownMenuItem
+                    className="pl-3"
+                    data-testid="view-close-tab-item"
+                    onClick={() => closeWorkspaceTab(activeTabId)}
+                  >
+                    Close Active Tab
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
                 {lefFiles.length > 0 && (
                   <DropdownMenuItem className="pl-3 text-[#B91C1C]" onClick={clearAllLefFiles}>
                     Close All LEF Libraries
@@ -436,45 +414,32 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({ fileInputRef }) => {
                     Close DEF Design
                   </DropdownMenuItem>
                 )}
+                <DropdownMenuItem
+                  className="pl-3 text-[#B91C1C]"
+                  data-testid="view-close-workspace-item"
+                  onClick={closeWorkspace}
+                >
+                  Close Workspace
+                </DropdownMenuItem>
               </>
             )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
 
-      {/* Right Cluster: DRC + Export + Command Palette + Preferences + Help + Inspector */}
-      <div className="flex items-center gap-1.5">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="toolbar"
-              size="toolbar"
-              data-testid="toolbar-run-drc-btn"
-              disabled={!hasContent || drcRunning}
-              onClick={() => void runBuiltInDrc()}
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{drcRunning ? 'Checking…' : 'Run DRC'}</span>
-              {drcViolations.length > 0 && (
-                <span className="px-1.5 h-[14px] leading-[14px] rounded-full bg-[#D93025] text-white text-[10px] font-semibold tabular-nums">
-                  {drcViolations.length}
-                </span>
-              )}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Check geometry against technology design rules (⇧⌘D)</TooltipContent>
-        </Tooltip>
-
+      {/* Right Cluster: Export + Command Palette + Preferences + Help + Inspector */}
+      <div className="flex items-center gap-1.5 shrink-0">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
               variant="toolbar"
               size="toolbar"
               data-testid="toolbar-export-btn"
+              aria-label="Export"
               disabled={!hasContent}
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Export</span>
+              <span className="hidden sm:inline">Export</span>
               <ChevronDown className="w-3 h-3 opacity-70" />
             </Button>
           </DropdownMenuTrigger>

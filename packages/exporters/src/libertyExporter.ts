@@ -415,7 +415,9 @@ export function exportLibertyStub(lef: LefData, config: VoltageConfig): string {
         existingPins,
       );
     }
-    lines.push(cellBody.endsWith('\n') ? cellBody.slice(0, -1) : cellBody);
+    if (cellBody.length > 0) {
+      lines.push(cellBody.endsWith('\n') ? cellBody.slice(0, -1) : cellBody);
+    }
     lines.push(`}  /* end of cell ${macro.name} */`);
     lines.push('');
   }

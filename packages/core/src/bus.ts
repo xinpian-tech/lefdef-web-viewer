@@ -166,3 +166,16 @@ export function selectDefaultGroundPin(groundPins: readonly string[]): string | 
   }
   return groundPins[0];
 }
+
+/**
+ * Filter LEF macros by case-insensitive substring match on macro name.
+ * Matches upstream `macro_filter_tests.rs` & GUI filter behavior.
+ */
+export function filterMacros<T extends { name: string }>(
+  macros: readonly T[],
+  filter: string,
+): T[] {
+  if (!filter) return [...macros];
+  const lower = filter.toLowerCase();
+  return macros.filter((m) => m.name.toLowerCase().includes(lower));
+}

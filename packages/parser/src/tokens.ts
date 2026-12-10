@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: MIT
 
+function isEscaped(str: string, idx: number): boolean {
+  let backslashes = 0;
+  for (let j = idx - 1; j >= 0 && str[j] === '\\'; j--) {
+    backslashes++;
+  }
+  return backslashes % 2 === 1;
+}
+
 /**
  * Tokenize a preprocessed LEF/DEF logical statement while respecting `"..."` quotes.
  * Separates unescaped leading `(`, trailing `)`, and trailing `;` when attached to tokens.
@@ -20,7 +28,7 @@ export function tokenizeStatement(line: string): string[] {
       const start = i;
       i++;
       while (i < n) {
-        if (line[i] === '"' && line[i - 1] !== '\\') {
+        if (line[i] === '"' && !isEscaped(line, i)) {
           i++;
           break;
         }
@@ -51,7 +59,11 @@ export function tokenizeStatement(line: string): string[] {
 
     // Strip/separate trailing `;` or `)` and leading `(` if unescaped
     const trailing: string[] = [];
-    while (raw.length > 1 && (raw.endsWith(';') || raw.endsWith(')')) && raw[raw.length - 2] !== '\\') {
+    while (
+      raw.length > 1 &&
+      (raw.endsWith(';') || raw.endsWith(')')) &&
+      !isEscaped(raw, raw.length - 1)
+    ) {
       trailing.unshift(raw[raw.length - 1]);
       raw = raw.slice(0, -1);
     }
