@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FDFDFD" />
+      <stop offset="52%" stop-color="#D7D9DE" />
+      <stop offset="100%" stop-color="#A9AEB8" />
+    </linearGradient>
+    <linearGradient id="disc" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4CA2FF" />
+      <stop offset="58%" stop-color="#0C67F2" />
+      <stop offset="100%" stop-color="#063FA3" />
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.45)" />
+      <stop offset="100%" stop-color="rgba(255,255,255,0)" />
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="30" fill="url(#rim)" stroke="rgba(0,0,0,0.28)" stroke-width="1" />
+  <circle cx="32" cy="32" r="25" fill="url(#disc)" stroke="rgba(255,255,255,0.42)" stroke-width="0.9" />
+  <ellipse cx="32" cy="19" rx="16" ry="8" fill="url(#sheen)" />
+  <rect x="17" y="17" width="30" height="30" rx="2.5" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.72)" stroke-width="1.2" />
+  <rect x="13" y="21.5" width="38" height="3" rx="1" fill="rgba(255,255,255,0.92)" />
+  <rect x="13" y="39.5" width="38" height="3" rx="1" fill="rgba(255,255,255,0.92)" />
+  <rect x="21.5" y="13" width="3" height="38" rx="1" fill="#A5E8FF" />
+  <rect x="39.5" y="13" width="3" height="38" rx="1" fill="#A5E8FF" />
+  <rect x="27" y="27" width="10" height="10" rx="1.2" fill="#FFD166" stroke="rgba(0,0,0,0.28)" stroke-width="0.7" />
+  <circle cx="23" cy="23" r="2.2" fill="#FFFFFF" />
+  <circle cx="41" cy="41" r="2.2" fill="#FFFFFF" />
+  <circle cx="41" cy="23" r="2.2" fill="#FFD166" />
+  <circle cx="23" cy="41" r="2.2" fill="#FFD166" />
+</svg>
