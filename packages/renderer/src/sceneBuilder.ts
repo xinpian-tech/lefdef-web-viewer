@@ -322,6 +322,7 @@ function buildMacroTemplate(macro: LefMacro): MacroTemplate {
       polygons,
       paths,
       center,
+      bounds: pinBounds,
     };
     pins.push(pinTpl);
     pinMap.set(pin.name, pinTpl);

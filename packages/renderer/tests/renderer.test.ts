@@ -692,3 +692,340 @@ describe('LayoutRenderer & 25k performance', () => {
     expect(fillTextMock).toHaveBeenCalled();
   });
 });
+
+function createSpyCtx(): {
+  ctx: CanvasRenderingContext2D;
+  drawnTexts: Array<{ text: string; alpha: number; font: string }>;
+} {
+  const drawnTexts: Array<{ text: string; alpha: number; font: string }> = [];
+  const ctx = {
+    save: vi.fn(),
+    restore: vi.fn(),
+    scale: vi.fn(),
+    fillRect: vi.fn(),
+    strokeRect: vi.fn(),
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    rect: vi.fn(),
+    arc: vi.fn(),
+    closePath: vi.fn(),
+    fill: vi.fn(),
+    stroke: vi.fn(),
+    setLineDash: vi.fn(),
+    fillText: vi.fn(function (this: { globalAlpha: number; font: string }, text: string) {
+      drawnTexts.push({ text, alpha: this.globalAlpha, font: this.font });
+    }),
+    strokeText: vi.fn(),
+    translate: vi.fn(),
+    rotate: vi.fn(),
+    measureText: vi.fn((s: string) => ({ width: s.length * 6 })),
+    fillStyle: '',
+    strokeStyle: '',
+    globalAlpha: 1,
+    lineWidth: 1,
+    lineCap: 'butt',
+    lineJoin: 'miter',
+    font: '11px monospace',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+  } as unknown as CanvasRenderingContext2D;
+  return { ctx, drawnTexts };
+}
+
+function buildAluCoreLikeScene() {
+  // Mirrors the exact geometry & pin spacing of the ALU Core sample (60um x 40um die, 2000 DBU)
+  const dbu = 2000;
+  const dff = makeMacro('DFFX1', 3.6, 2.8);
+  const def = makeEmptyDef(dbu);
+  def.dieAreaPoints = [
+    [0, 0],
+    [120000, 80000],
+  ];
+  // 4 b pins along top edge separated by 2.0um (4000 DBU) + 4 a pins + 4 out pins
+  const pinSpecs: Array<[string, number, number]> = [
+    ['clk', 12400, 300],
+    ['rst_n', 15600, 79700],
+    ['a[0]', 300, 12000],
+    ['a[1]', 300, 23200],
+    ['a[2]', 300, 34400],
+    ['a[3]', 300, 45600],
+    ['b[0]', 32400, 79700],
+    ['b[1]', 36400, 79700],
+    ['b[2]', 40400, 79700],
+    ['b[3]', 44400, 79700],
+    ['out[0]', 119700, 17600],
+    ['out[1]', 119700, 28800],
+    ['out[2]', 119700, 34400],
+    ['out[3]', 119700, 45600],
+  ];
+  def.pins = pinSpecs.map(([name, x, y]) => ({
+    name,
+    net: name,
+    useType: 'SIGNAL',
+    status: 'FIXED',
+    direction: 'INPUT',
+    orient: 'N',
+    x,
+    y,
+    rects: [{ layer: 'M2', xl: -120, yl: -300, xh: 120, yh: 300 }],
+    polygons: [],
+    ports: [],
+  }));
+  // Column u_dff_b0..b3 stacked vertically every 5.6um (11200 DBU)
+  def.components = [0, 1, 2, 3].map((i) => ({
+    name: `u_dff_b${i}`,
+    macroName: 'DFFX1',
+    placement: {
+      placementType: 'PLACED',
+      x: 32000,
+      y: 15600 + i * 11200,
+      orientation: 'FS',
+    },
+    properties: [],
+  }));
+
+  return buildRenderScene({
+    lefFiles: [makeBaseLef([dff])],
+    def,
+    mode: 'def',
+  });
+}
+
+describe('label stability & area-fitting', () => {
+  it('produces identical label decisions across 40 sub-pixel and multi-pixel pan offsets on mobile viewport', () => {
+    const scene = buildAluCoreLikeScene();
+    const renderer = new LayoutRenderer();
+    renderer.setScene(scene);
+
+    // 1) Zoomed-out mobile viewport (390x740 at 5.85 px/um): all interior pins & out[0..3] must never flip
+    const baselineZoomOut = createSpyCtx();
+    renderer.renderToContext(baselineZoomOut.ctx, 390, 740, { centerX: 30, centerY: 20, zoom: 5.85 });
+    const baseOutSet = baselineZoomOut.drawnTexts
+      .map((t) => t.text)
+      .filter((t) => t.startsWith('out['))
+      .sort();
+    expect(baseOutSet).toEqual(['out[0]', 'out[1]', 'out[2]', 'out[3]']);
+
+    const baseBSet = baselineZoomOut.drawnTexts
+      .map((t) => t.text)
+      .filter((t) => t.startsWith('b['))
+      .sort();
+
+    for (let step = 1; step <= 40; step++) {
+      const dxUm = (step * 0.13) / 5.85; // ~0.13px to ~5.2px shifts across old 18px boundaries
+      const dyUm = (step * 0.29) / 5.85;
+      const run = createSpyCtx();
+      renderer.renderToContext(run.ctx, 390, 740, {
+        centerX: 30 + dxUm,
+        centerY: 20 + dyUm,
+        zoom: 5.85,
+      });
+      // Since all pins stay in viewport under these small shifts, rendered b[] set must be 100% invariant
+      const bSet = run.drawnTexts
+        .map((t) => t.text)
+        .filter((t) => t.startsWith('b['))
+        .sort();
+      expect(bSet).toEqual(baseBSet);
+    }
+
+    // 2) Medium zoom (8.5 and 13.5 px/um): all b[0..3] (17px apart > 11px height) and all u_dff_b0..b3 render stably
+    for (const zoom of [8.5, 13.5]) {
+      for (let step = 0; step < 36; step++) {
+        const dxUm = (step * 0.73) / zoom;
+        const dyUm = (step * 0.51) / zoom;
+        const run = createSpyCtx();
+        renderer.renderToContext(run.ctx, 390, 740, {
+          centerX: 18 + dxUm,
+          centerY: 20 + dyUm,
+          zoom,
+        });
+        const texts = new Set(run.drawnTexts.map((t) => t.text));
+        expect(texts.has('b[0]')).toBe(true);
+        expect(texts.has('b[1]')).toBe(true);
+        expect(texts.has('b[2]')).toBe(true);
+        expect(texts.has('b[3]')).toBe(true);
+        expect(texts.has('u_dff_b0')).toBe(true);
+        expect(texts.has('u_dff_b1')).toBe(true);
+        expect(texts.has('u_dff_b2')).toBe(true);
+        expect(texts.has('u_dff_b3')).toBe(true);
+      }
+    }
+  });
+
+  it('is immune to viewport-edge domino shifts when dense pins enter/exit screen edge', () => {
+    const def = makeEmptyDef(1000);
+    def.dieAreaPoints = [
+      [0, 0],
+      [100000, 50000],
+    ];
+    // 10 dense pins along Y=50um every 1.4um (close enough to collide at zoom=5)
+    def.pins = Array.from({ length: 10 }, (_, i) => ({
+      name: `P_${i}`,
+      net: `n_${i}`,
+      useType: 'SIGNAL',
+      status: 'FIXED',
+      direction: 'INPUT',
+      orient: 'N',
+      x: (10 + i * 1.4) * 1000,
+      y: 50000,
+      rects: [{ layer: 'M2', xl: -50, yl: -50, xh: 50, yh: 50 }],
+      polygons: [],
+      ports: [],
+    }));
+    const scene = buildRenderScene({ lefFiles: [makeBaseLef([])], def, mode: 'def' });
+    const renderer = new LayoutRenderer();
+    renderer.setScene(scene);
+
+    // Wide view shows all surviving collision winners
+    const wide = createSpyCtx();
+    renderer.renderToContext(wide.ctx, 1200, 400, { centerX: 16, centerY: 45, zoom: 5 });
+    const wideSet = new Set(wide.drawnTexts.map((t) => t.text));
+
+    // Tight panned view clips P_0..P_3 off the left edge; interior winners in wideSet must stay identical!
+    const panned = createSpyCtx();
+    renderer.renderToContext(panned.ctx, 400, 400, { centerX: 55, centerY: 45, zoom: 5 });
+    for (const drawn of panned.drawnTexts) {
+      expect(wideSet.has(drawn.text)).toBe(true);
+    }
+    for (const label of wideSet) {
+      const idx = Number(label.split('_')[1]);
+      if (idx >= 5) {
+        expect(panned.drawnTexts.some((t) => t.text === label)).toBe(true);
+      }
+    }
+  });
+
+  it('increases or maintains label count monotonically as zoom increases', () => {
+    const scene = buildAluCoreLikeScene();
+    const renderer = new LayoutRenderer();
+    renderer.setScene(scene);
+
+    let prevPinCount = 0;
+    let prevCompCount = 0;
+    for (const zoom of [4, 6, 8.5, 11, 15, 22]) {
+      const { ctx, drawnTexts } = createSpyCtx();
+      renderer.renderToContext(ctx, 2000, 2000, { centerX: 30, centerY: 20, zoom });
+      const pinCount = drawnTexts.filter((t) => !t.text.startsWith('u_dff_')).length;
+      const compCount = drawnTexts.filter((t) => t.text.startsWith('u_dff_')).length;
+      expect(pinCount).toBeGreaterThanOrEqual(prevPinCount);
+      expect(compCount).toBeGreaterThanOrEqual(prevCompCount);
+      prevPinCount = pinCount;
+      prevCompCount = compCount;
+    }
+    expect(prevPinCount).toBe(14);
+    expect(prevCompCount).toBe(4);
+  });
+
+  it('truncates long instance names with middle ellipsis inside bounded cells, prioritizes selection & macro titles, and honors separate toggles', () => {
+    const macro = makeMacro('CELL', 4.0, 2.0);
+    // Pin near top center to test that LEF macro title beats overlapping pin label
+    macro.pins.push({
+      name: 'TOP_INTERNAL_PIN',
+      direction: 'INPUT',
+      useType: 'SIGNAL',
+      shape: 'ABUTMENT',
+      ports: [{ rects: [{ layer: 'M1', xl: 1.0, yl: 1.9, xh: 3.0, yh: 2.0 }], polygons: [], paths: [] }],
+    });
+
+    const def = makeEmptyDef(1000);
+    def.dieAreaPoints = [
+      [0, 0],
+      [40000, 40000],
+    ];
+    def.components = [
+      {
+        name: 'u_subsys_very_long_datapath_register_0',
+        macroName: 'CELL',
+        placement: { placementType: 'PLACED', x: 5000, y: 10000, orientation: 'N' },
+        properties: [],
+      },
+      {
+        name: 'u_subsys_very_long_datapath_register_1',
+        macroName: 'CELL',
+        placement: { placementType: 'PLACED', x: 9200, y: 10000, orientation: 'N' },
+        properties: [],
+      },
+    ];
+    def.pins = [
+      {
+        name: 'PIN_A',
+        net: 'n1',
+        useType: 'SIGNAL',
+        status: 'FIXED',
+        direction: 'INPUT',
+        orient: 'N',
+        x: 20000,
+        y: 30000,
+        rects: [{ layer: 'M1', xl: -50, yl: -50, xh: 50, yh: 50 }],
+        polygons: [],
+        ports: [],
+      },
+      {
+        name: 'PIN_B_SELECTED',
+        net: 'n2',
+        useType: 'SIGNAL',
+        status: 'FIXED',
+        direction: 'INPUT',
+        orient: 'N',
+        x: 20100, // Only 1px away at zoom=10 -> must collide with PIN_A
+        y: 30000,
+        rects: [{ layer: 'M1', xl: -50, yl: -50, xh: 50, yh: 50 }],
+        polygons: [],
+        ports: [],
+      },
+    ];
+
+    const defScene = buildRenderScene({ lefFiles: [makeBaseLef([macro])], def, mode: 'def' });
+    const renderer = new LayoutRenderer();
+    renderer.setScene(defScene);
+
+    // At zoom=14, sw = 56px: full names collide across adjacent cells, so both fit cleanly with '…'
+    const longTest = createSpyCtx();
+    renderer.renderToContext(
+      longTest.ctx,
+      1000,
+      1000,
+      { centerX: 15, centerY: 18, zoom: 14 },
+      { selectedPins: ['PIN_B_SELECTED'] },
+    );
+    const texts = longTest.drawnTexts.map((t) => t.text);
+    const ellipsized = texts.filter((t) => t.includes('…'));
+    expect(ellipsized.length).toBe(2);
+    expect(ellipsized.some((t) => t.endsWith('0'))).toBe(true);
+    expect(ellipsized.some((t) => t.endsWith('1'))).toBe(true);
+    // Selected pin wins priority over PIN_A even though PIN_A has lower index
+    expect(texts).toContain('PIN_B_SELECTED');
+    expect(texts).not.toContain('PIN_A');
+
+    // Separate showComponentLabels / showPinLabels toggles work independently
+    const pinsOnly = createSpyCtx();
+    renderer.renderToContext(
+      pinsOnly.ctx,
+      1000,
+      1000,
+      { centerX: 15, centerY: 18, zoom: 14 },
+      { showComponentLabels: false, showPinLabels: true },
+    );
+    expect(pinsOnly.drawnTexts.some((t) => t.text === 'PIN_A')).toBe(true);
+    expect(pinsOnly.drawnTexts.some((t) => t.text.startsWith('u_su') && t.text.includes('…'))).toBe(false);
+
+    const compsOnly = createSpyCtx();
+    renderer.renderToContext(
+      compsOnly.ctx,
+      1000,
+      1000,
+      { centerX: 15, centerY: 18, zoom: 14 },
+      { showComponentLabels: true, showPinLabels: false },
+    );
+    expect(compsOnly.drawnTexts.some((t) => t.text === 'PIN_A')).toBe(false);
+    expect(compsOnly.drawnTexts.some((t) => t.text.startsWith('u_su') && t.text.includes('…'))).toBe(true);
+
+    // LEF mode: macro title renders before internal pin labels
+    const lefScene = buildRenderScene({ lefFiles: [makeBaseLef([macro])], mode: 'lef' });
+    renderer.setScene(lefScene);
+    const lefRun = createSpyCtx();
+    renderer.renderToContext(lefRun.ctx, 800, 600, { centerX: 2, centerY: 1, zoom: 40 });
+    expect(lefRun.drawnTexts.some((t) => t.text === 'CELL')).toBe(true);
+  });
+});

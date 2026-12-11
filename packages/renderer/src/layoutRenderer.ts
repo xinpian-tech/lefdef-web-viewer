@@ -66,38 +66,101 @@ function toSet(input: ReadonlySet<string> | readonly string[] | undefined): Read
   return set.size > 0 ? set : null;
 }
 
-/**
- * Fast screen-space grid occupancy tracker to prevent overlapping labels.
- */
-class ScreenLabelGrid {
-  private readonly cellSize = 18;
-  private readonly cols: number;
-  private readonly rows: number;
-  private readonly occupied: Uint8Array;
+interface LabelBox {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
 
-  constructor(viewW: number, viewH: number) {
-    this.cols = Math.max(1, Math.ceil(viewW / this.cellSize));
-    this.rows = Math.max(1, Math.ceil(viewH / this.cellSize));
-    this.occupied = new Uint8Array(this.cols * this.rows);
+/**
+ * Pan-invariant, exact-AABB label collision index anchored to scene bounds
+ * `(scene.bounds.minX, scene.bounds.maxY)` scaled by `zoom`. Because coordinates depend only on
+ * world position and zoom (never on camera center or viewport dimensions), panning never changes
+ * which labels win collision checks.
+ */
+class WorldLabelCollisionIndex {
+  private readonly bucketSize = 64;
+  private readonly buckets = new Map<number | string, LabelBox[]>();
+  private readonly originWx: number;
+  private readonly originWy: number;
+  private readonly zoom: number;
+
+  constructor(originWx: number, originWy: number, zoom: number) {
+    this.originWx = originWx;
+    this.originWy = originWy;
+    this.zoom = zoom;
   }
 
-  tryClaim(x: number, y: number, w: number, h: number): boolean {
-    const c0 = Math.max(0, Math.floor(x / this.cellSize));
-    const c1 = Math.min(this.cols - 1, Math.floor((x + w) / this.cellSize));
-    const r0 = Math.max(0, Math.floor(y / this.cellSize));
-    const r1 = Math.min(this.rows - 1, Math.floor((y + h) / this.cellSize));
-    if (c0 > c1 || r0 > r1) return false;
+  private bucketKey(bx: number, by: number): number | string {
+    const OFFSET = 0x2000000;
+    if (bx >= -OFFSET && bx < OFFSET && by >= -OFFSET && by < OFFSET) {
+      return (bx + OFFSET) * 0x4000000 + (by + OFFSET);
+    }
+    return `${bx},${by}`;
+  }
 
-    for (let r = r0; r <= r1; r++) {
-      const rowOffset = r * this.cols;
-      for (let c = c0; c <= c1; c++) {
-        if (this.occupied[rowOffset + c] !== 0) return false;
+  /**
+   * Attempt to reserve a screen-space rectangle relative to a world anchor `(wx, wy)`.
+   */
+  tryClaimAtWorld(
+    wx: number,
+    wy: number,
+    relMinX: number,
+    relMinY: number,
+    relMaxX: number,
+    relMaxY: number,
+    pad = 1,
+  ): boolean {
+    const px = (wx - this.originWx) * this.zoom;
+    const py = (this.originWy - wy) * this.zoom;
+    const minX = px + relMinX - pad;
+    const minY = py + relMinY - pad;
+    const maxX = px + relMaxX + pad;
+    const maxY = py + relMaxY + pad;
+
+    if (
+      !Number.isFinite(minX) ||
+      !Number.isFinite(minY) ||
+      !Number.isFinite(maxX) ||
+      !Number.isFinite(maxY)
+    ) {
+      return false;
+    }
+
+    const bx0 = Math.floor(minX / this.bucketSize);
+    const bx1 = Math.floor(maxX / this.bucketSize);
+    const by0 = Math.floor(minY / this.bucketSize);
+    const by1 = Math.floor(maxY / this.bucketSize);
+
+    // Guard against pathological giant boxes from extreme parameters
+    if ((bx1 - bx0 + 1) * (by1 - by0 + 1) > 256) {
+      return false;
+    }
+
+    for (let bx = bx0; bx <= bx1; bx++) {
+      for (let by = by0; by <= by1; by++) {
+        const list = this.buckets.get(this.bucketKey(bx, by));
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const b = list[i];
+          if (minX < b.maxX && maxX > b.minX && minY < b.maxY && maxY > b.minY) {
+            return false;
+          }
+        }
       }
     }
-    for (let r = r0; r <= r1; r++) {
-      const rowOffset = r * this.cols;
-      for (let c = c0; c <= c1; c++) {
-        this.occupied[rowOffset + c] = 1;
+
+    const box: LabelBox = { minX, minY, maxX, maxY };
+    for (let bx = bx0; bx <= bx1; bx++) {
+      for (let by = by0; by <= by1; by++) {
+        const key = this.bucketKey(bx, by);
+        let list = this.buckets.get(key);
+        if (!list) {
+          list = [];
+          this.buckets.set(key, list);
+        }
+        list.push(box);
       }
     }
     return true;
@@ -116,6 +179,7 @@ export class LayoutRenderer {
   private resizeObserver: ResizeObserver | null = null;
   private callbacks: LayoutRendererCallbacks;
   private hatchCache = new Map<string, CanvasPattern | null>();
+  private textWidthCache = new Map<string, number>();
   private lastStatsNotify = 0;
 
   constructor(callbacks: LayoutRendererCallbacks = {}) {
@@ -679,7 +743,6 @@ export class LayoutRenderer {
     // 4A. LEF Macro Gallery Placements (3-tier LOD)
     const tier1MacroRects: BBox[] = [];
     const tier23MacroRects: SceneMacroPlacement[] = [];
-    const tier3Labels: Array<{ x: number; y: number; text: string; color: string; isTitle?: boolean }> = [];
 
     for (let i = 0; i < visibleMacros.length; i++) {
       const mp = visibleMacros[i];
@@ -697,30 +760,11 @@ export class LayoutRenderer {
             for (let r = 0; r < mp.pinRects.length; r++) pushRect(mp.pinRects[r]);
             for (let p = 0; p < mp.pinPolygons.length; p++) pushPoly(mp.pinPolygons[p]);
             for (let pa = 0; pa < mp.pinPaths.length; pa++) pushPath(mp.pinPaths[pa]);
-            for (const pin of mp.template.pins) {
-              if (pin.center) {
-                tier3Labels.push({
-                  x: pin.center[0] + mp.offsetX,
-                  y: pin.center[1] + mp.offsetY,
-                  text: pin.name,
-                  color: '#f8fafc',
-                });
-              }
-            }
           }
           if (showObs) {
             for (let r = 0; r < mp.obsRects.length; r++) pushRect(mp.obsRects[r]);
             for (let p = 0; p < mp.obsPolygons.length; p++) pushPoly(mp.obsPolygons[p]);
           }
-        }
-        if (opts.showLabels !== false) {
-          tier3Labels.push({
-            x: mp.labelPos[0],
-            y: mp.labelPos[1],
-            text: mp.name,
-            color: labelStyle.color,
-            isTitle: true,
-          });
         }
       }
     }
@@ -805,14 +849,6 @@ export class LayoutRenderer {
               });
             }
           }
-        }
-        if (maxDim >= 28 && opts.showLabels !== false) {
-          tier3Labels.push({
-            x: (comp.bbox.minX + comp.bbox.maxX) * 0.5,
-            y: (comp.bbox.minY + comp.bbox.maxY) * 0.5,
-            text: comp.name,
-            color: labelStyle.color,
-          });
         }
       }
     }
@@ -1043,11 +1079,21 @@ export class LayoutRenderer {
       this.drawFlightlines(ctx, scene, selectedNets, cam, viewW, viewH);
     }
 
-    // 9. Labels with Collision Culling + Smart DIEAREA Pin Label Positioning
+    // 9. Pan-Invariant Labels with Exact Collision Culling + Area Fitting
     if (opts.showLabels !== false && labelStyle.visible) {
-      const labelGrid = new ScreenLabelGrid(viewW, viewH);
-      this.drawDefPinLabels(ctx, scene, visibleDefPins, cam, viewW, viewH, labelGrid, labelStyle.color);
-      this.drawTier3Labels(ctx, tier3Labels, cam, viewW, viewH, labelGrid);
+      this.renderLabels(
+        ctx,
+        scene,
+        cam,
+        viewW,
+        viewH,
+        viewBBox,
+        opts,
+        labelStyle,
+        selectedComps,
+        selectedMacros,
+        selectedPins,
+      );
     }
 
     // 10. DRC Violations
@@ -1603,6 +1649,462 @@ export class LayoutRenderer {
     ctx.restore();
   }
 
+  private measureLabelWidth(
+    ctx: CanvasRenderingContext2D,
+    font: string,
+    fallbackCharWidth: number,
+    text: string,
+  ): number {
+    const key = `${font}\n${text}`;
+    const cached = this.textWidthCache.get(key);
+    if (cached !== undefined) return cached;
+    if (this.textWidthCache.size > 8192) {
+      this.textWidthCache.clear();
+    }
+    ctx.font = font;
+    const measured = ctx.measureText(text)?.width ?? 0;
+    const width = measured > 0 ? measured : text.length * fallbackCharWidth;
+    this.textWidthCache.set(key, width);
+    return width;
+  }
+
+  private fitTextMiddleEllipsis(
+    ctx: CanvasRenderingContext2D,
+    font: string,
+    fallbackCharWidth: number,
+    text: string,
+    maxWidthPx: number,
+  ): { text: string; width: number } | null {
+    const fullW = this.measureLabelWidth(ctx, font, fallbackCharWidth, text);
+    if (fullW <= maxWidthPx) {
+      return { text, width: fullW };
+    }
+    if (text.length <= 4) {
+      return null;
+    }
+
+    let lo = 4;
+    let hi = text.length - 1;
+    let best: { text: string; width: number } | null = null;
+    while (lo <= hi) {
+      const keep = (lo + hi) >> 1;
+      const head = Math.ceil(keep * 0.5);
+      const tail = keep - head;
+      const cand = tail > 0 ? `${text.slice(0, head)}…${text.slice(-tail)}` : `${text.slice(0, head)}…`;
+      const w = this.measureLabelWidth(ctx, font, fallbackCharWidth, cand);
+      if (w <= maxWidthPx) {
+        best = { text: cand, width: w };
+        lo = keep + 1;
+      } else {
+        hi = keep - 1;
+      }
+    }
+    return best;
+  }
+
+  private isScreenBoxVisible(
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+    viewW: number,
+    viewH: number,
+  ): boolean {
+    return maxX >= -2 && minX <= viewW + 2 && maxY >= -2 && minY <= viewH + 2;
+  }
+
+  private renderLabels(
+    ctx: CanvasRenderingContext2D,
+    scene: RenderScene,
+    cam: CameraState,
+    viewW: number,
+    viewH: number,
+    viewBBox: BBox,
+    opts: RenderOptions,
+    labelStyle: LayerStyle,
+    selectedComps: ReadonlySet<string> | null,
+    selectedMacros: ReadonlySet<string> | null,
+    selectedPins: ReadonlySet<string> | null,
+  ): void {
+    const showPinLabels = opts.showPinLabels ?? true;
+    const showCompLabels = opts.showComponentLabels ?? true;
+    const zoom = cam.zoom;
+    const collision = new WorldLabelCollisionIndex(scene.bounds.minX, scene.bounds.maxY, zoom);
+    const guardMarginWorld = 200 / Math.max(zoom, 1e-6);
+
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(9, 13, 22, 0.9)';
+
+    // Pass 1: DEF Top-Level I/O Pins
+    if (scene.mode === 'def' && opts.showPins !== false && showPinLabels && scene.defPins.length > 0) {
+      let pinList: readonly SceneDefPin[];
+      if (scene.defPins.length <= 4096) {
+        if (!selectedPins) {
+          pinList = scene.defPins;
+        } else {
+          const selectedList: SceneDefPin[] = [];
+          const unselectedList: SceneDefPin[] = [];
+          for (let i = 0; i < scene.defPins.length; i++) {
+            const p = scene.defPins[i];
+            if (selectedPins.has(p.name)) selectedList.push(p);
+            else unselectedList.push(p);
+          }
+          pinList = selectedList.length > 0 ? [...selectedList, ...unselectedList] : scene.defPins;
+        }
+      } else {
+        const seen = new Set<number>();
+        const pinIndices: number[] = [];
+        const expandedBBox: BBox = {
+          minX: viewBBox.minX - guardMarginWorld,
+          minY: viewBBox.minY - guardMarginWorld,
+          maxX: viewBBox.maxX + guardMarginWorld,
+          maxY: viewBBox.maxY + guardMarginWorld,
+        };
+        scene.spatialGrid.queryBBoxForEach(expandedBBox, (item) => {
+          if (item.kind === 'defPin' && !seen.has(item.pinIndex)) {
+            seen.add(item.pinIndex);
+            pinIndices.push(item.pinIndex);
+          }
+        });
+        pinIndices.sort((a, b) => a - b);
+        if (!selectedPins) {
+          pinList = pinIndices.map((idx) => scene.defPins[idx]);
+        } else {
+          const selectedList: SceneDefPin[] = [];
+          const unselectedList: SceneDefPin[] = [];
+          for (let i = 0; i < pinIndices.length; i++) {
+            const p = scene.defPins[pinIndices[i]];
+            if (selectedPins.has(p.name)) selectedList.push(p);
+            else unselectedList.push(p);
+          }
+          pinList = selectedList.length > 0 ? [...selectedList, ...unselectedList] : unselectedList;
+        }
+      }
+
+      this.drawDefPinLabels(ctx, scene, pinList, cam, viewW, viewH, collision, labelStyle.color);
+    }
+
+    // Pass 2: LEF Macro Titles (Priority 2A) then Internal LEF Pin Labels (Priority 2B)
+    if (scene.mode === 'lef' && scene.macroPlacements.length > 0) {
+      let macroList: SceneMacroPlacement[];
+      if (scene.macroPlacements.length <= 2048) {
+        macroList = [...scene.macroPlacements];
+      } else {
+        const seen = new Set<number>();
+        macroList = [];
+        const expandedBBox: BBox = {
+          minX: viewBBox.minX - guardMarginWorld,
+          minY: viewBBox.minY - guardMarginWorld,
+          maxX: viewBBox.maxX + guardMarginWorld,
+          maxY: viewBBox.maxY + guardMarginWorld,
+        };
+        scene.spatialGrid.queryBBoxForEach(expandedBBox, (item) => {
+          if (item.kind === 'macro' && !seen.has(item.placementIndex)) {
+            seen.add(item.placementIndex);
+            macroList.push(scene.macroPlacements[item.placementIndex]);
+          }
+        });
+      }
+
+      macroList.sort((a, b) => {
+        const sa = selectedMacros?.has(a.name) ? 0 : 1;
+        const sb = selectedMacros?.has(b.name) ? 0 : 1;
+        if (sa !== sb) return sa - sb;
+        return a.id - b.id;
+      });
+
+      const isSingleMacro = scene.macroPlacements.length === 1;
+
+      if (showCompLabels) {
+        const titleFont = '600 12px ui-sans-serif, system-ui, sans-serif';
+        const textH = 13;
+        const titleOffset = 6;
+        ctx.font = titleFont;
+        ctx.fillStyle = labelStyle.color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+
+        for (let i = 0; i < macroList.length; i++) {
+          const mp = macroList[i];
+          const isSelected = Boolean(selectedMacros?.has(mp.name));
+          const sw = (mp.bbox.maxX - mp.bbox.minX) * zoom;
+          const sh = (mp.bbox.maxY - mp.bbox.minY) * zoom;
+          const maxDim = Math.max(sw, sh);
+          const alpha = isSelected
+            ? maxDim >= 12
+              ? 1
+              : 0
+            : Math.max(0, Math.min(1, (maxDim - 18) / 8));
+          if (alpha <= 0.02) continue;
+
+          const wx = mp.labelPos[0];
+          const wy = mp.labelPos[1];
+          const fullW = this.measureLabelWidth(ctx, titleFont, 7.0, mp.name);
+          const maxTitleW = isSelected || isSingleMacro ? Infinity : Math.max(sw * 1.6, 84);
+
+          let chosenText: string | null = null;
+          let chosenW = fullW;
+
+          if (fullW <= maxTitleW) {
+            if (
+              collision.tryClaimAtWorld(
+                wx,
+                wy,
+                -fullW * 0.5,
+                -titleOffset - textH,
+                fullW * 0.5,
+                -titleOffset,
+                1,
+              )
+            ) {
+              chosenText = mp.name;
+            }
+          }
+
+          if (!chosenText && (sw >= 34 || fullW > maxTitleW)) {
+            const fitMaxW = isSingleMacro ? Math.max(sw, 84) : Math.max(34, sw + 8);
+            const fitted = this.fitTextMiddleEllipsis(ctx, titleFont, 7.0, mp.name, fitMaxW);
+            if (
+              fitted &&
+              collision.tryClaimAtWorld(
+                wx,
+                wy,
+                -fitted.width * 0.5,
+                -titleOffset - textH,
+                fitted.width * 0.5,
+                -titleOffset,
+                1,
+              )
+            ) {
+              chosenText = fitted.text;
+              chosenW = fitted.width;
+            }
+          }
+
+          if (!chosenText) continue;
+
+          const [sx, sy] = worldToScreen(wx, wy, cam, viewW, viewH);
+          const drawY = sy - titleOffset;
+          if (!this.isScreenBoxVisible(sx - chosenW * 0.5, drawY - textH, sx + chosenW * 0.5, drawY, viewW, viewH)) {
+            continue;
+          }
+          ctx.globalAlpha = alpha;
+          ctx.strokeText(chosenText, sx, drawY);
+          ctx.fillText(chosenText, sx, drawY);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      if (opts.showPins !== false && showPinLabels) {
+        const pinFont = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        const minMacroDim = isSingleMacro ? 30 : 60;
+        const textH = 11;
+        ctx.font = pinFont;
+        ctx.fillStyle = '#f8fafc';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        for (let i = 0; i < macroList.length; i++) {
+          const mp = macroList[i];
+          const isSelected = Boolean(selectedMacros?.has(mp.name));
+          const sw = (mp.bbox.maxX - mp.bbox.minX) * zoom;
+          const sh = (mp.bbox.maxY - mp.bbox.minY) * zoom;
+          const maxDim = Math.max(sw, sh);
+          const macroAlpha = isSelected
+            ? maxDim >= 24
+              ? 1
+              : 0
+            : Math.max(0, Math.min(1, (maxDim - minMacroDim) / 10));
+          if (macroAlpha <= 0.02) continue;
+
+          for (let pi = 0; pi < mp.template.pins.length; pi++) {
+            const pin = mp.template.pins[pi];
+            if (!pin.center) continue;
+            let pinSw = 0;
+            let pinSh = 0;
+            if (pin.bounds) {
+              pinSw = (pin.bounds.maxX - pin.bounds.minX) * zoom;
+              pinSh = (pin.bounds.maxY - pin.bounds.minY) * zoom;
+              if (Math.max(pinSw, pinSh) < 12) continue;
+            }
+
+            const wx = pin.center[0] + mp.offsetX;
+            const wy = pin.center[1] + mp.offsetY;
+            const fullW = this.measureLabelWidth(ctx, pinFont, 6.0, pin.name);
+            const rotateVertical =
+              pin.bounds !== null &&
+              pinSh > pinSw * 1.5 &&
+              fullW > pinSw + 6 &&
+              fullW <= pinSh + 10;
+
+            const halfW = rotateVertical ? textH * 0.5 : fullW * 0.5;
+            const halfH = rotateVertical ? fullW * 0.5 : textH * 0.5;
+            if (!collision.tryClaimAtWorld(wx, wy, -halfW, -halfH, halfW, halfH, 1)) {
+              continue;
+            }
+
+            const [sx, sy] = worldToScreen(wx, wy, cam, viewW, viewH);
+            if (!this.isScreenBoxVisible(sx - halfW, sy - halfH, sx + halfW, sy + halfH, viewW, viewH)) {
+              continue;
+            }
+
+            ctx.globalAlpha = macroAlpha;
+            if (rotateVertical) {
+              ctx.save();
+              ctx.translate(sx, sy);
+              ctx.rotate(-Math.PI * 0.5);
+              ctx.strokeText(pin.name, 0, 0);
+              ctx.fillText(pin.name, 0, 0);
+              ctx.restore();
+            } else {
+              ctx.strokeText(pin.name, sx, sy);
+              ctx.fillText(pin.name, sx, sy);
+            }
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // Pass 3: DEF Placed Component Instance Labels
+    if (scene.mode === 'def' && opts.showComponents !== false && showCompLabels && scene.components.length > 0) {
+      const compCandidates: SceneComponent[] = [];
+      const evalCompCandidate = (comp: SceneComponent): void => {
+        if (comp.isMissing || comp.placementType === 'UNPLACED') return;
+        const isSel = Boolean(selectedComps?.has(comp.name));
+        const sw = (comp.bbox.maxX - comp.bbox.minX) * zoom;
+        const sh = (comp.bbox.maxY - comp.bbox.minY) * zoom;
+        const maxDim = Math.max(sw, sh);
+        const minDim = Math.min(sw, sh);
+        if (isSel ? maxDim >= 12 : maxDim >= 24 && minDim >= 7) {
+          compCandidates.push(comp);
+        }
+      };
+
+      if (scene.components.length <= 2048) {
+        for (let i = 0; i < scene.components.length; i++) {
+          evalCompCandidate(scene.components[i]);
+        }
+      } else {
+        const seen = new Set<number>();
+        const expandedBBox: BBox = {
+          minX: viewBBox.minX - guardMarginWorld,
+          minY: viewBBox.minY - guardMarginWorld,
+          maxX: viewBBox.maxX + guardMarginWorld,
+          maxY: viewBBox.maxY + guardMarginWorld,
+        };
+        scene.spatialGrid.queryBBoxForEach(expandedBBox, (item) => {
+          if (item.kind === 'component' && !seen.has(item.componentIndex)) {
+            seen.add(item.componentIndex);
+            evalCompCandidate(scene.components[item.componentIndex]);
+          }
+        });
+      }
+
+      if (compCandidates.length > 1) {
+        compCandidates.sort((a, b) => {
+          const sa = selectedComps?.has(a.name) ? 0 : 1;
+          const sb = selectedComps?.has(b.name) ? 0 : 1;
+          if (sa !== sb) return sa - sb;
+          const areaA = (a.bbox.maxX - a.bbox.minX) * (a.bbox.maxY - a.bbox.minY);
+          const areaB = (b.bbox.maxX - b.bbox.minX) * (b.bbox.maxY - b.bbox.minY);
+          const qa = Math.round(areaA * 16);
+          const qb = Math.round(areaB * 16);
+          if (qa !== qb) return qb - qa;
+          return a.id - b.id;
+        });
+      }
+
+      const font10 = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+      const font9 = '9px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillStyle = labelStyle.color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      for (let i = 0; i < compCandidates.length; i++) {
+        const comp = compCandidates[i];
+        const isSelected = Boolean(selectedComps?.has(comp.name));
+        const sw = (comp.bbox.maxX - comp.bbox.minX) * zoom;
+        const sh = (comp.bbox.maxY - comp.bbox.minY) * zoom;
+        const maxDim = Math.max(sw, sh);
+        const minDim = Math.min(sw, sh);
+
+        const alpha = isSelected
+          ? maxDim >= 12
+            ? 1
+            : 0
+          : Math.min(1, (maxDim - 24) / 6) * Math.min(1, (minDim - 7) / 4);
+        if (alpha <= 0.02) continue;
+
+        const wx = (comp.bbox.minX + comp.bbox.maxX) * 0.5;
+        const wy = (comp.bbox.minY + comp.bbox.maxY) * 0.5;
+        const maxAllowedW = isSelected ? Infinity : Math.max(sw - 4, Math.min(sw * 4.0, 96));
+
+        let chosenFont = font10;
+        let chosenText: string | null = null;
+        let chosenW = 0;
+        let chosenH = 11;
+
+        if (maxDim >= 42) {
+          const w10 = this.measureLabelWidth(ctx, font10, 6.0, comp.name);
+          if (
+            w10 <= maxAllowedW &&
+            collision.tryClaimAtWorld(wx, wy, -w10 * 0.5, -5.5, w10 * 0.5, 5.5, 1)
+          ) {
+            chosenFont = font10;
+            chosenText = comp.name;
+            chosenW = w10;
+            chosenH = 11;
+          }
+        }
+
+        if (!chosenText) {
+          const w9 = this.measureLabelWidth(ctx, font9, 5.4, comp.name);
+          if (
+            w9 <= maxAllowedW &&
+            collision.tryClaimAtWorld(wx, wy, -w9 * 0.5, -5, w9 * 0.5, 5, 1)
+          ) {
+            chosenFont = font9;
+            chosenText = comp.name;
+            chosenW = w9;
+            chosenH = 10;
+          }
+        }
+
+        if (!chosenText && sw >= 28 && sh >= 10) {
+          const fitted = this.fitTextMiddleEllipsis(ctx, font9, 5.4, comp.name, Math.max(24, sw - 4));
+          if (
+            fitted &&
+            collision.tryClaimAtWorld(wx, wy, -fitted.width * 0.5, -5, fitted.width * 0.5, 5, 1)
+          ) {
+            chosenFont = font9;
+            chosenText = fitted.text;
+            chosenW = fitted.width;
+            chosenH = 10;
+          }
+        }
+
+        if (!chosenText) continue;
+
+        const [sx, sy] = worldToScreen(wx, wy, cam, viewW, viewH);
+        if (!this.isScreenBoxVisible(sx - chosenW * 0.5, sy - chosenH * 0.5, sx + chosenW * 0.5, sy + chosenH * 0.5, viewW, viewH)) {
+          continue;
+        }
+
+        ctx.globalAlpha = alpha;
+        ctx.font = chosenFont;
+        ctx.strokeText(chosenText, sx, sy);
+        ctx.fillText(chosenText, sx, sy);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
   private drawDefPinLabels(
     ctx: CanvasRenderingContext2D,
     scene: RenderScene,
@@ -1610,7 +2112,7 @@ export class LayoutRenderer {
     cam: CameraState,
     viewW: number,
     viewH: number,
-    labelGrid: ScreenLabelGrid,
+    collision: WorldLabelCollisionIndex,
     color: string,
   ): void {
     if (pins.length === 0) return;
@@ -1619,8 +2121,13 @@ export class LayoutRenderer {
       ? Math.max(0.5, Math.min(die.maxX - die.minX, die.maxY - die.minY) * 0.05)
       : 0;
 
+    const font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const textH = 11;
+    const offset = 6;
+    const pad = 0.75;
+
     ctx.save();
-    ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.font = font;
     ctx.lineJoin = 'round';
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(9, 13, 22, 0.9)';
@@ -1630,11 +2137,8 @@ export class LayoutRenderer {
       const pin = pins[i];
       const [cx, cy] = pin.center;
       const [sx, sy] = worldToScreen(cx, cy, cam, viewW, viewH);
-      if (sx < -40 || sx > viewW + 40 || sy < -40 || sy > viewH + 40) continue;
-
       const text = pin.name;
-      const textW = ctx.measureText(text).width || text.length * 6.5;
-      const textH = 12;
+      const textW = this.measureLabelWidth(ctx, font, 6.4, text);
 
       if (die) {
         const dLeft = Math.abs(cx - die.minX);
@@ -1644,9 +2148,13 @@ export class LayoutRenderer {
         const minEdge = Math.min(dLeft, dRight, dBottom, dTop);
 
         if (minEdge <= edgeTol) {
-          const offset = 6;
           if (minEdge === dLeft) {
-            if (!labelGrid.tryClaim(sx - offset - textW, sy - textH * 0.5, textW, textH)) continue;
+            if (!collision.tryClaimAtWorld(cx, cy, -offset - textW, -textH * 0.5, -offset, textH * 0.5, pad)) {
+              continue;
+            }
+            if (!this.isScreenBoxVisible(sx - offset - textW, sy - textH * 0.5, sx - offset, sy + textH * 0.5, viewW, viewH)) {
+              continue;
+            }
             ctx.textAlign = 'right';
             ctx.textBaseline = 'middle';
             ctx.strokeText(text, sx - offset, sy);
@@ -1654,7 +2162,12 @@ export class LayoutRenderer {
             continue;
           }
           if (minEdge === dRight) {
-            if (!labelGrid.tryClaim(sx + offset, sy - textH * 0.5, textW, textH)) continue;
+            if (!collision.tryClaimAtWorld(cx, cy, offset, -textH * 0.5, offset + textW, textH * 0.5, pad)) {
+              continue;
+            }
+            if (!this.isScreenBoxVisible(sx + offset, sy - textH * 0.5, sx + offset + textW, sy + textH * 0.5, viewW, viewH)) {
+              continue;
+            }
             ctx.textAlign = 'left';
             ctx.textBaseline = 'middle';
             ctx.strokeText(text, sx + offset, sy);
@@ -1662,7 +2175,12 @@ export class LayoutRenderer {
             continue;
           }
           if (minEdge === dTop) {
-            if (!labelGrid.tryClaim(sx - textH * 0.5, sy - offset - textW, textH, textW)) continue;
+            if (!collision.tryClaimAtWorld(cx, cy, -textH * 0.5, -offset - textW, textH * 0.5, -offset, pad)) {
+              continue;
+            }
+            if (!this.isScreenBoxVisible(sx - textH * 0.5, sy - offset - textW, sx + textH * 0.5, sy - offset, viewW, viewH)) {
+              continue;
+            }
             ctx.save();
             ctx.translate(sx, sy - offset);
             ctx.rotate(-Math.PI * 0.5);
@@ -1674,7 +2192,12 @@ export class LayoutRenderer {
             continue;
           }
           if (minEdge === dBottom) {
-            if (!labelGrid.tryClaim(sx - textH * 0.5, sy + offset, textH, textW)) continue;
+            if (!collision.tryClaimAtWorld(cx, cy, -textH * 0.5, offset, textH * 0.5, offset + textW, pad)) {
+              continue;
+            }
+            if (!this.isScreenBoxVisible(sx - textH * 0.5, sy + offset, sx + textH * 0.5, sy + offset + textW, viewW, viewH)) {
+              continue;
+            }
             ctx.save();
             ctx.translate(sx, sy + offset);
             ctx.rotate(-Math.PI * 0.5);
@@ -1688,48 +2211,16 @@ export class LayoutRenderer {
         }
       }
 
-      if (!labelGrid.tryClaim(sx - textW * 0.5, sy - textH * 0.5, textW, textH)) continue;
+      if (!collision.tryClaimAtWorld(cx, cy, -textW * 0.5, -textH * 0.5, textW * 0.5, textH * 0.5, pad)) {
+        continue;
+      }
+      if (!this.isScreenBoxVisible(sx - textW * 0.5, sy - textH * 0.5, sx + textW * 0.5, sy + textH * 0.5, viewW, viewH)) {
+        continue;
+      }
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.strokeText(text, sx, sy);
       ctx.fillText(text, sx, sy);
-    }
-
-    ctx.restore();
-  }
-
-  private drawTier3Labels(
-    ctx: CanvasRenderingContext2D,
-    labels: ReadonlyArray<{ x: number; y: number; text: string; color: string; isTitle?: boolean }>,
-    cam: CameraState,
-    viewW: number,
-    viewH: number,
-    labelGrid: ScreenLabelGrid,
-  ): void {
-    if (labels.length === 0) return;
-    ctx.save();
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(9, 13, 22, 0.9)';
-    ctx.textAlign = 'center';
-
-    for (let i = 0; i < labels.length; i++) {
-      const lbl = labels[i];
-      const [sx, sy] = worldToScreen(lbl.x, lbl.y, cam, viewW, viewH);
-      if (sx < -60 || sx > viewW + 60 || sy < -40 || sy > viewH + 40) continue;
-
-      ctx.font = lbl.isTitle
-        ? '600 12px ui-sans-serif, system-ui, sans-serif'
-        : '10px ui-monospace, SFMono-Regular, Menlo, monospace';
-      const drawY = lbl.isTitle ? sy - 8 : sy;
-      const textW = ctx.measureText(lbl.text).width || lbl.text.length * 6;
-      const textH = lbl.isTitle ? 14 : 11;
-
-      if (!labelGrid.tryClaim(sx - textW * 0.5, drawY - textH * 0.5, textW, textH)) continue;
-      ctx.textBaseline = lbl.isTitle ? 'bottom' : 'middle';
-      ctx.fillStyle = lbl.color;
-      ctx.strokeText(lbl.text, sx, drawY);
-      ctx.fillText(lbl.text, sx, drawY);
     }
 
     ctx.restore();

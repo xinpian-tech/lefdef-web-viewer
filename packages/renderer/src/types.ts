@@ -71,6 +71,7 @@ export interface MacroPinTemplate {
   polygons: ScenePolygon[];
   paths: ScenePath[];
   center: [number, number] | null;
+  bounds: BBox | null;
 }
 
 export interface MacroTemplate {
@@ -372,6 +373,8 @@ export interface RenderOptions {
   showSpecialNets?: boolean;
   showVias?: boolean;
   showLabels?: boolean;
+  showComponentLabels?: boolean;
+  showPinLabels?: boolean;
   showFlightlines?: boolean;
   showDrc?: boolean;
   showMeasurements?: boolean;

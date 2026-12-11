@@ -184,6 +184,8 @@ export const LayoutCanvas: React.FC<LayoutCanvasProps> = ({
       showSpecialNets,
       showVias: showNets || showSpecialNets,
       showLabels: showComponentText || showPinText,
+      showComponentLabels: showComponentText,
+      showPinLabels: showPinText,
       showFlightlines,
       showDrc: drcViolations.length > 0,
       showMeasurements: true,
